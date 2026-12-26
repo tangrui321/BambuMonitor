@@ -281,11 +281,11 @@ tools/bambu-monitor/
 ## 协议依据、致谢与边界
 
 - **Bambu Lab 官方 Wiki**：[Bambu Lab 打印机的直播功能](https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera)。
-- **BambuStudio 官方开源代码**：`DeviceCore/DevFan.*`、`DevChamber*`、`DevLamp*`、`DevNozzleRackCtrl.cpp`、`DeviceManager.cpp`、`resources/printers/N10.json`（`virtual_camera enabled`；喷嘴 0–350、热床 0–120、腔体 0–65/阈值 40；可控风扇索引 2/10/15）。
-- **ha-bambulab / Bambuddy #3490 H3C 实机验证贡献**：airduct 五路、AMS 3H 九槽、存在位与九热端、`ams_change_filament` 直连齿条进料/退料编码（PR 说明按 Bambu Studio 02.09 `PageFilament.cpp` 并在真机验证），用于交叉核对；本项目重新实现。
+- **BambuStudio 官方开源代码**（https://github.com/bambulab/BambuStudio）：`DeviceCore/DevFan.*`、`DevChamber*`、`DevLamp*`、`DevNozzleRackCtrl.cpp`、`DeviceManager.cpp`、`resources/printers/N10.json`（`virtual_camera enabled`；喷嘴 0–350、热床 0–120、腔体 0–65/阈值 40；可控风扇索引 2/10/15）。
+- **ha-bambulab**（https://github.com/greghesp/ha-bambulab）与 **Bambuddy PR #3490**（https://github.com/maziggy/bambuddy/pull/3490，H3C 实机验证贡献）：airduct 五路、AMS 3H 九槽、存在位与九热端、`ams_change_filament` 直连齿条进料/退料编码（PR 说明按 Bambu Studio 02.09 `PageFilament.cpp` 并在真机验证），用于交叉核对；本项目重新实现。
 - **Bambu Studio 官方界面参考**：v3.4 现代控制台的中性浅色面板、深色相机舞台、拓竹绿操作强调与设备面板信息组织，参考用户提供的官方 Studio 设备页截图重新设计；是独立第三方 Web 控制台，不是 Studio 的源码移植。
 - **KSDIY 原始项目**（用户提供的 `KSDIY-F101-master`）：v3.1–v3.3 曾参考其拓展屏/网页风格；v3.4 起这些旧界面已删除。未修改用户原始目录。
-- 工作区 **xTouch-CN** 开源拓展屏：参考 `device.h`/`mqtt.h`/`protocol_telemetry.h` 的新协议命令用法；未复制其 GPL 代码或界面素材。
+- **xTouch-CN** 开源拓展屏（https://github.com/tbc0309/xTouch-CN ，上游 xTouch：https://github.com/xperiments-in/xtouch ）：参考 `device.h`/`mqtt.h`/`protocol_telemetry.h` 的新协议命令用法；未复制其 GPL 代码或界面素材。
 - 工作区官方离线 OTA 固件仅保留为存档，本项目不安装、不修改、不逆向固件镜像；结论来自公开 Studio 源码、实机只读遥测与社区资料。非官方第三方工具，与 Bambu Lab 无隶属关系。
 
 **已知边界**：H3C 手动可控仅右辅助/左辅助/腔体循环三路；模型冷却、排风、喉管风扇由固件闭环，只显示实报转速；社区追踪的 PrintTool 机架风扇没有独立可读可写字段，不伪造。喷嘴温控只调当前挂载热端；AMS 进料会由固件按目标槽自动换刀并加热，不提供手动换刀、挤出电机点动或烘干。相机同一时刻只接受一路连接：本项目在多个浏览器客户端/HLS/转发间复用同一解码源，但会与 Studio/手机 App 实时预览竞争，占用时界面给出原因。原生命令随固件可能变化，报障请附固件版本、脱敏遥测 JSON、回执状态。
