@@ -9,7 +9,7 @@ browser/, runtime/ and optional config.json into %LOCALAPPDATA%\BambuDeckMonitor
 
 Usage:
   # all dependencies (bundled Chromium + FFmpeg + optional config) -> ~272 MB exe
-  python windows/make_single_exe.py --package-zip windows/out/BambuMonitor-v3.12.2-Windows-全依赖-本机已配置.zip --output windows/out/BambuMonitor-single-full.exe
+  python windows/make_single_exe.py --package-zip windows/out/BambuMonitor-v3.14.2-Windows-全依赖-本机已配置.zip --output windows/out/BambuMonitor-single-full.exe
 
   # slim variant: embedded FFmpeg only, uses the system Edge/Chrome for the window -> ~45 MB exe
   python windows/make_single_exe.py --slim --package-zip <full-zip-with-config> --output windows/out/BambuMonitor-single-slim.exe
@@ -45,23 +45,44 @@ def sha256(path: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--package-zip", type=Path, default=None)
-    ap.add_argument("--exe", type=Path, default=WIN / "dist" / "BambuMonitor.exe")
+    ap.add_argument("--exe", type=Path, default=None)
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--slim", action="store_true", help="embed only runtime/ffmpeg.exe (+config), not Chromium")
     ap.add_argument("--keep-all-browser-files", action="store_true", help="do not trim optional helper exes/locales")
     ap.add_argument("--lean", action="store_true", help="tiny edition: no bundled browser/FFmpeg; source browser and decoder from Windows")
+    ap.add_argument("--cached", action="store_true", help="tiny 8KB native launcher + cached onedir runtime (fastest startup, no repeated self-extraction)")
     ap.add_argument("--config", type=Path, default=None)
     args = ap.parse_args()
+    if args.exe is None:
+        args.exe = WIN / "launcher" / "BambuMonitor.exe" if args.cached else WIN / "dist" / "BambuMonitor.exe"
     if not args.exe.is_file():
         raise SystemExit("base exe missing: " + str(args.exe))
-    if not args.lean and (args.package_zip is None or not args.package_zip.is_file()):
+    if args.cached:
+        if args.exe is None: args.exe = WIN / "launcher" / "BambuMonitor.exe"
+        app_dir = WIN / "dist-cache" / "BambuMonitorApp"
+        if not app_dir.is_dir(): raise SystemExit("cached runtime missing: " + str(app_dir))
+    else:
+        if args.exe is None: args.exe = WIN / "dist" / "BambuMonitor.exe"
+    if not args.lean and not args.cached and (args.package_zip is None or not args.package_zip.is_file()):
         raise SystemExit("package zip missing: " + str(args.package_zip))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="bambu-single-") as tmp:
         payload = Path(tmp) / "payload.zip"
         n_entries = 0
         bytes_plain = 0
-        if args.lean:
+        if args.cached:
+            app_dir = WIN / "dist-cache" / "BambuMonitorApp"
+            with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as dst:
+                dst.writestr("lean.flag", "bambu-deck-cached-v1\n")
+                if args.config is not None:
+                    if not args.config.is_file(): raise SystemExit("missing config: " + str(args.config))
+                    dst.write(args.config, "config.json")
+                for f in sorted(app_dir.rglob("*")):
+                    if f.is_file():
+                        dst.write(f, f.relative_to(app_dir).as_posix())
+                        n_entries += 1
+                        bytes_plain += f.stat().st_size
+        elif args.lean:
             with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as dst:
                 dst.writestr("lean.flag", "bambu-deck-lean-v1\n")
                 if args.config is not None:

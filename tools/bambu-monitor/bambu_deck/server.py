@@ -207,6 +207,19 @@ class Handler(BaseHTTPRequestHandler):
                 return
             data = self.read_json()
             app = self.app
+            if path == "/api/window-heartbeat":
+                with _WINDOW_LOCK:
+                    _WINDOW_STATE["beat"] = time.monotonic()
+                    _WINDOW_STATE["closing"] = False
+                self.send_json({"ok": True})
+                return
+            if path == "/api/window-close":
+                with _WINDOW_LOCK:
+                    if _WINDOW_STATE["beat"] > 0:
+                        _WINDOW_STATE["closing"] = True
+                        _WINDOW_STATE["close_at"] = time.monotonic()
+                self.send_json({"ok": True})
+                return
             if path == "/api/client-error":
                 log(f"[前端] {str(data.get('message', ''))[:300]} ({str(data.get('source', ''))[:80]}:{data.get('line', '?')})")
                 self.send_json({"ok": True})
@@ -543,6 +556,8 @@ def make_server(host: str, port: int, app: App):
 
 _BROWSER_PROCS: list = []
 _BROWSER_PROCS_LOCK = threading.Lock()
+_WINDOW_STATE = {"beat": 0.0, "closing": False, "close_at": 0.0}
+_WINDOW_LOCK = threading.Lock()
 
 
 def _bundled_browser() -> Path | None:
@@ -584,46 +599,66 @@ def launch_window(url: str, app_window: bool = True) -> None:
                 log(f"内置浏览器启动失败，尝试系统浏览器：{exc}")
     if app_window and sys.platform == "win32":
         candidates = [
-            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
-            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application/msedge.exe",
-            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
-            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
+            ("Edge", Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"),
+            ("Edge", Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application/msedge.exe"),
+            ("Chrome", Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe"),
+            ("Chrome", Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe"),
         ]
-        for exe in candidates:
-            if exe.exists():
-                try:
-                    import subprocess
-                    browser_args = [str(exe), f"--app={url}", "--window-size=1520,980"]
+        prof = (os.environ.get("BAMBU_PROFILE", "") or "Default").capitalize()
+        edge_profile = "BambuDeckMonitor_" + prof
+        for brand, exe in candidates:
+            if not exe.exists():
+                continue
+            try:
+                import subprocess
+                browser_args = [str(exe), f"--app={url}", "--window-size=1520,980"]
+                default_data = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / ("Microsoft/Edge/User Data" if brand == "Edge" else "Google/Chrome/User Data")
+                if os.environ.get("BAMBU_ISOLATED_BROWSER") != "1" and default_data.exists():
+                    browser_args += ["--profile-directory=" + edge_profile, "--no-first-run",
+                                     "--no-default-browser-check", "--disable-background-mode"]
+                else:
                     profile_env = os.environ.get("BAMBU_BROWSER_PROFILE", "").strip()
-                    if profile_env:
-                        browser_args += ["--user-data-dir=" + profile_env, "--no-first-run", "--no-default-browser-check", "--disable-background-mode"]
-                    proc = subprocess.Popen(browser_args, close_fds=True)
-                    if os.environ.get("BAMBU_EXIT_WITH_WINDOW") == "1":
-                        with _BROWSER_PROCS_LOCK:
-                            _BROWSER_PROCS.append(proc)
-                    return proc
-                except OSError:
-                    continue
+                    profile = Path(profile_env) if profile_env else Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "BambuDeckMonitor" / "browser-profile"
+                    try:
+                        profile.mkdir(parents=True, exist_ok=True)
+                    except OSError:
+                        pass
+                    browser_args += ["--user-data-dir=" + str(profile), "--no-first-run",
+                                     "--no-default-browser-check", "--disable-background-mode"]
+                proc = subprocess.Popen(browser_args, close_fds=True)
+                if os.environ.get("BAMBU_EXIT_WITH_WINDOW") == "1":
+                    with _BROWSER_PROCS_LOCK:
+                        _BROWSER_PROCS.append(proc)
+                return proc
+            except OSError:
+                continue
     webbrowser.open(url)
     return None
 
 
-def _watch_browser_windows(server) -> None:
-    """Exit a single-file edition when all its monitor browser windows are closed."""
-    empty_since = None
+def _watch_window_lifecycle(server) -> None:
+    """Exit when the monitor page sends window-close or stops heartbeating."""
+    if os.environ.get("BAMBU_EXIT_WITH_WINDOW") != "1":
+        return
+    started = time.monotonic()
     while True:
-        time.sleep(0.4)
-        with _BROWSER_PROCS_LOCK:
-            procs = list(_BROWSER_PROCS)
-        if not procs:
+        time.sleep(0.25)
+        with _WINDOW_LOCK:
+            last = _WINDOW_STATE["beat"]
+            closing = _WINDOW_STATE["closing"]
+            close_at = _WINDOW_STATE["close_at"]
+        now = time.monotonic()
+        if last <= 0:
+            if now - started > 12.0:
+                log("未收到监控台窗口心跳，程序驻留托盘；右键托盘可退出")
+                return
             continue
-        if any(p.poll() is None for p in procs):
-            empty_since = None
-            continue
-        if empty_since is None:
-            empty_since = time.monotonic()
-        elif time.monotonic() - empty_since >= 1.2:
-            log("监控台窗口已关闭，程序退出（如需关闭窗口后驻留托盘，请用 --keep-tray 启动）")
+        if closing and now - close_at >= 0.55:
+            log("监控台窗口已关闭，程序退出（默认关窗驻留托盘；本次由 --exit-on-close 指定退出）")
+            threading.Thread(target=server.shutdown, daemon=True).start()
+            return
+        if not closing and now - last > 6.0:
+            log("监控台窗口心跳中断，程序退出（默认关窗驻留托盘；本次由 --exit-on-close 指定退出）")
             threading.Thread(target=server.shutdown, daemon=True).start()
             return
 
@@ -822,37 +857,196 @@ def _existing_instance_url(host: str, port: int, profile: str = "") -> str:
 
 
 def _start_tray(icon_path: Path, url: str, log_path: Path, shutdown, app_window: bool = True):
-    """Small Windows notification-area controller for the windowed build."""
-    try:
-        import pystray
-        from PIL import Image
-    except Exception as exc:  # noqa: BLE001
-        log(f"系统托盘不可用：{exc!r}")
+    """Native Windows notification-area icon (ctypes Shell_NotifyIcon; no pystray/Pillow)."""
+    if os.name != "nt":
         return None
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+
+    LRESULT = ctypes.c_ssize_t
+    WPARAM = ctypes.c_size_t
+    LPARAM = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_void_p, ctypes.c_uint, WPARAM, LPARAM)
+
+    class NOTIFYICONDATAW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("hWnd", ctypes.c_void_p),
+            ("uID", wintypes.UINT),
+            ("uFlags", wintypes.UINT),
+            ("uCallbackMessage", wintypes.UINT),
+            ("hIcon", ctypes.c_void_p),
+            ("szTip", wintypes.WCHAR * 128),
+        ]
+
+    user32.LoadImageW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.LoadImageW.restype = ctypes.c_void_p
+    user32.DestroyIcon.argtypes = [ctypes.c_void_p]
+    user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                       ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                       ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    user32.CreateWindowExW.restype = ctypes.c_void_p
+    user32.DefWindowProcW.argtypes = [ctypes.c_void_p, wintypes.UINT, WPARAM, LPARAM]
+    user32.DefWindowProcW.restype = LRESULT
+    user32.RegisterClassW.argtypes = [ctypes.c_void_p]
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.CreatePopupMenu.argtypes = []
+    user32.CreatePopupMenu.restype = ctypes.c_void_p
+    user32.AppendMenuW.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+    user32.DestroyMenu.argtypes = [ctypes.c_void_p]
+    user32.GetCursorPos.argtypes = [ctypes.c_void_p]
+    user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+    user32.TrackPopupMenu.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+    user32.TrackPopupMenu.restype = ctypes.c_int
+    user32.PostMessageW.argtypes = [ctypes.c_void_p, wintypes.UINT, WPARAM, LPARAM]
+    user32.GetMessageW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+    user32.DispatchMessageW.argtypes = [ctypes.c_void_p]
+    shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+    shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+
+    class WNDCLASSW(ctypes.Structure):
+        _fields_ = [
+            ("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
+            ("cbWndExtra", ctypes.c_int), ("hInstance", ctypes.c_void_p), ("hIcon", ctypes.c_void_p),
+            ("hCursor", ctypes.c_void_p), ("hbrBackground", ctypes.c_void_p),
+            ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR),
+        ]
+
+    WM_USER_TRAY = 0x0401
+    WM_LBUTTONUP = 0x0202
+    WM_LBUTTONDBLCLK = 0x0203
+    WM_RBUTTONUP = 0x0205
+    WM_COMMAND = 0x0111
+    WM_CLOSE = 0x0010
+    NIM_ADD, NIM_DELETE = 0, 2
+    NIF_ICON, NIF_MESSAGE, NIF_TIP = 0x02, 0x01, 0x04
+    LR_LOADFROMFILE = 0x0010
+    IMAGE_ICO = 1
+    TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x0002, 0x0100
+    MF_STRING = 0x0000
+
+    state = {"hwnd": None, "icon": None, "nid": None, "ready": threading.Event()}
+
+    def _open():
+        threading.Thread(target=launch_window, args=(url, app_window), daemon=True).start()
+
+    def _open_log():
+        try:
+            os.startfile(str(log_path))
+        except Exception as exc:  # noqa: BLE001
+            log(f"无法打开日志：{exc!r}")
+
+    def _quit():
+        threading.Thread(target=shutdown, daemon=True).start()
+
+    def _popup(hwnd):
+        pt = wintypes.POINT()
+        if not user32.GetCursorPos(ctypes.byref(pt)):
+            return
+        menu = user32.CreatePopupMenu()
+        if not menu:
+            return
+        user32.AppendMenuW(menu, MF_STRING, 1, "打开监控台")
+        user32.AppendMenuW(menu, MF_STRING, 2, "查看运行日志")
+        user32.AppendMenuW(menu, MF_STRING, 3, "退出 BambuMonitor")
+        user32.SetForegroundWindow(hwnd)
+        cmd = user32.TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0, hwnd, None)
+        user32.DestroyMenu(menu)
+        if cmd:
+            user32.PostMessageW(hwnd, WM_COMMAND, cmd, 0)
+
+    def _wndproc(hwnd, msg, wparam, lparam):
+        if msg == WM_USER_TRAY:
+            low = lparam & 0xFFFF
+            if low == WM_LBUTTONUP or low == WM_LBUTTONDBLCLK:
+                _open()
+            elif low == WM_RBUTTONUP:
+                _popup(hwnd)
+            return 0
+        if msg == WM_COMMAND:
+            cmd = wparam & 0xFFFF
+            if cmd == 1:
+                _open()
+            elif cmd == 2:
+                _open_log()
+            elif cmd == 3:
+                _quit()
+            return 0
+        if msg == WM_CLOSE:
+            nid = state["nid"]
+            if nid is not None:
+                shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+            user32.PostQuitMessage(0)
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    def _run():
+        wndproc = WNDPROC(_wndproc)
+        hinst = kernel32.GetModuleHandleW(None)
+        wndclass = WNDCLASSW()
+        wndclass.style = 0
+        wndclass.lpfnWndProc = wndproc
+        wndclass.hInstance = hinst
+        wndclass.lpszClassName = "BambuDeckNativeTray"
+        atom = user32.RegisterClassW(ctypes.byref(wndclass))
+        if not atom and ctypes.get_last_error() != 1410:  # ERROR_CLASS_ALREADY_EXISTS
+            log(f"系统托盘注册失败：{ctypes.get_last_error()}")
+            state["ready"].set()
+            return
+        hwnd = user32.CreateWindowExW(0, "BambuDeckNativeTray", "Bambu Deck Tray", 0,
+                                      0, 0, 0, 0, 0, 0, hinst, 0)
+        if not hwnd:
+            log(f"系统托盘窗口创建失败：{ctypes.get_last_error()}")
+            state["ready"].set()
+            return
+        state["hwnd"] = hwnd
+        hicon = user32.LoadImageW(0, str(icon_path), IMAGE_ICO, 0, 0, LR_LOADFROMFILE)
+        if not hicon:
+            log("系统托盘图标加载失败：" + str(icon_path))
+            state["ready"].set()
+            return
+        state["icon"] = hicon
+        nid = NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        nid.hWnd = hwnd
+        nid.uID = 1
+        nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP
+        nid.uCallbackMessage = WM_USER_TRAY
+        nid.hIcon = hicon
+        nid.szTip = "Bambu Deck · 局域网打印监控"
+        state["nid"] = nid
+        if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
+            log(f"系统托盘添加失败：{ctypes.get_last_error()}")
+            state["ready"].set()
+            return
+        state["ready"].set()
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), 0, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg)) if hasattr(user32, "TranslateMessage") else None
+            user32.DispatchMessageW(ctypes.byref(msg))
+        if state["icon"]:
+            user32.DestroyIcon(state["icon"])
+        state["hwnd"] = None
+
+    class _NativeTray:
+        def stop(self):
+            hwnd = state["hwnd"]
+            if hwnd:
+                user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+
     try:
-        image = Image.open(icon_path)
-
-        def _open(icon, item):
-            threading.Thread(target=launch_window, args=(url, app_window), daemon=True).start()
-
-        def _open_log(icon, item):
-            try:
-                os.startfile(str(log_path))
-            except Exception as exc:  # noqa: BLE001
-                log(f"无法打开日志：{exc!r}")
-
-        def _quit(icon, item):
-            threading.Thread(target=shutdown, daemon=True).start()
-
-        menu = pystray.Menu(
-            pystray.MenuItem("打开监控台", _open, default=True),
-            pystray.MenuItem("查看运行日志", _open_log),
-            pystray.MenuItem("退出 BambuMonitor", _quit),
-        )
-        icon = pystray.Icon("BambuMonitor", image, "Bambu Deck · 局域网打印监控", menu)
-        icon.run_detached()
-        log("系统托盘已启动：双击打开监控台；右键可查看日志或退出")
-        return icon
+        t = threading.Thread(target=_run, daemon=True, name="native-tray")
+        t.start()
+        if not state["ready"].wait(3.0) or state["hwnd"] is None:
+            log("系统托盘启动失败：窗口未就绪")
+            return None
+        log("系统托盘已启动：单击托盘图标打开监控台；右键可查看日志或退出")
+        return _NativeTray()
     except Exception as exc:  # noqa: BLE001
         log(f"系统托盘启动失败：{exc!r}")
         return None
@@ -864,13 +1058,13 @@ def main(argv=None, base_dir: Path | None = None) -> int:
     frozen = bool(getattr(sys, "frozen", False))
     single_file = False
     single_exe = None
-    profile = ""
+    profile = os.environ.get("BAMBU_PROFILE", "").strip()
     footer = None
     if frozen:
         single_exe = Path(sys.executable).resolve()
         footer = _read_bundle_footer(single_exe)
-        single_file = footer is not None
-        if single_file:
+        single_file = footer is not None or os.environ.get("BAMBU_SINGLE_FILE") == "1"
+        if footer is not None and not profile:
             try:
                 profile = "configured" if "config.json" in _embedded_zip_names(single_exe, footer) else "clean"
             except Exception:  # noqa: BLE001
@@ -880,7 +1074,14 @@ def main(argv=None, base_dir: Path | None = None) -> int:
         data_base = base
     elif frozen:
         base = Path(getattr(sys, "_MEIPASS", str(Path(sys.executable).resolve().parent)))
-        if single_file:
+        env_data = os.environ.get("BAMBU_DATA_DIR", "").strip()
+        if env_data:
+            # Cached onedir child launched by the tiny native single-file loader.
+            data_base = Path(env_data)
+            if profile:
+                os.environ["BAMBU_PROFILE"] = profile
+            os.environ.setdefault("BAMBU_BROWSER_PROFILE", str(data_base / "browser-profile"))
+        elif single_file:
             data_base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "BambuDeckMonitor" / profile
             # Isolate per-edition config, logs and browser localStorage. A clean exe must never
             # inherit the printer credentials saved by a configured exe on the same Windows user.
@@ -902,9 +1103,13 @@ def main(argv=None, base_dir: Path | None = None) -> int:
     parser.add_argument("--scan", action="store_true", help="只扫描局域网打印机并退出")
     parser.add_argument("--tray", action="store_true", help="强制启用 Windows 系统托盘（窗口版自动启用）")
     parser.add_argument("--no-tray", action="store_true", help="不显示系统托盘图标")
-    parser.add_argument("--keep-tray", action="store_true", help="关闭监控台窗口后继续驻留托盘（单文件版默认关闭窗口即退出）")
+    parser.add_argument("--keep-tray", action="store_true", help="兼容旧参数；v3.14.2 起默认即为关窗驻留托盘")
+    parser.add_argument("--exit-on-close", action="store_true", help="关闭最后一个监控台窗口即完全退出（含托盘）；默认仅驻留托盘，右键退出")
+    parser.add_argument("--isolated-browser", action="store_true", help="强制使用独立 --user-data-dir 浏览器配置（默认复用系统Edge/Chrome并创建独立 profile-directory 以实现秒开）")
     args = parser.parse_args(argv)
-    if single_file and not args.keep_tray and os.name == "nt":
+    if args.isolated_browser:
+        os.environ["BAMBU_ISOLATED_BROWSER"] = "1"
+    if single_file and args.exit_on_close and os.name == "nt":
         os.environ["BAMBU_EXIT_WITH_WINDOW"] = "1"
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -913,7 +1118,7 @@ def main(argv=None, base_dir: Path | None = None) -> int:
             pass
     base_log = Path(os.environ.get("BAMBU_LOG", str(data_base / "bambu-monitor.log")))
     configure_logging(base_log)
-    if single_file and single_exe is not None and not args.scan:
+    if single_file and footer is not None and single_exe is not None and not args.scan:
         try:
             data_base.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -950,22 +1155,29 @@ def main(argv=None, base_dir: Path | None = None) -> int:
         return 1
     display_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     url = f"http://{display_host}:{port}/"
+    # Start the monitor window as soon as the HTTP socket is bound; remove fixed delay.
+    if not args.no_browser and not args.demo:
+        threading.Thread(target=launch_window, args=(url, not args.no_window), daemon=True, name="launch-window").start()
     want_tray = os.name == "nt" and not args.no_tray and (frozen or args.tray)
     tray_icon = None
     if want_tray:
         icon_path = base / "bambu.ico"
         if not icon_path.is_file():
             icon_path = DEFAULT_BASE_DIR / "windows" / "bambu.ico"
-        tray_icon = _start_tray(icon_path, url, base_log, server.shutdown, not args.no_window)
+        tray_holder = []
+        def _tray_bg():
+            tray_holder.append(_start_tray(icon_path, url, base_log, server.shutdown, not args.no_window))
+        threading.Thread(target=_tray_bg, daemon=True, name="tray-init").start()
+        tray_icon = tray_holder
     if os.environ.get("BAMBU_EXIT_WITH_WINDOW") == "1":
-        threading.Thread(target=_watch_browser_windows, args=(server,), daemon=True, name="window-watch").start()
+        threading.Thread(target=_watch_window_lifecycle, args=(server,), daemon=True, name="window-watch").start()
 
     banner = [
         "", "  Bambu Deck · 拓竹局域网实时监控台",
         f"  版本 {__version__}" + ("（离线演示）" if args.demo else ""),
         f"  界面 {url}",
         "  仅局域网直连 · 免云账号 · 无 XYZ 运动/G-code 控制",
-        "  实时相机 MJPEG · OBS/直播软件接口 HLS · 可选 RTMP/SRT 转发",
+        "  纯 Python RTSPS + 系统浏览器 WebCodecs 解码（极简版）" if os.environ.get("BAMBU_DISABLE_FFMPEG") == "1" else "  实时相机 MJPEG · OBS/直播软件接口 HLS · 可选 RTMP/SRT 转发",
         "  按 Ctrl+C 退出" if tray_icon is None else "  右键系统托盘图标可查看日志或退出", "",
     ]
     console_print("\n".join(banner))
@@ -983,8 +1195,6 @@ def main(argv=None, base_dir: Path | None = None) -> int:
             log(f"媒体：ffmpeg 硬解 VAAPI（{hw_device}）")
         else:
             log(f"媒体：ffmpeg CPU 解码（{hwaccel_reason() or '软件解码'}）")
-    if not args.no_browser and not args.demo:
-        threading.Timer(0.6, lambda: launch_window(url, not args.no_window)).start()
     try:
         import signal
         def _graceful(*_args):
@@ -1000,7 +1210,9 @@ def main(argv=None, base_dir: Path | None = None) -> int:
     finally:
         if tray_icon is not None:
             try:
-                tray_icon.stop()
+                _icon = tray_icon[0] if isinstance(tray_icon, list) and tray_icon else None
+                if _icon is not None:
+                    _icon.stop()
             except Exception:  # noqa: BLE001
                 pass
         server.shutdown()

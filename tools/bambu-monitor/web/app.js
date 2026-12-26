@@ -1470,6 +1470,12 @@ function clearMjpeg() {
     else if (ev.key.toLowerCase() === 'r') manualRefresh();
   });
   window.addEventListener('beforeunload', clearCamera);
+  // Fast-window lifecycle: tell the single-file server this monitor page is alive/closing.
+  function windowBeat() { try { fetch('/api/window-heartbeat', { method: 'POST', cache: 'no-store', keepalive: true }).catch(function () {}); } catch (e) { /* noop */ } }
+  function windowBye() { try { if (navigator.sendBeacon) navigator.sendBeacon('/api/window-close', '{}'); else fetch('/api/window-close', { method: 'POST', cache: 'no-store', keepalive: true }).catch(function () {}); } catch (e) { /* noop */ } }
+  windowBeat(); setInterval(windowBeat, 2000);
+  window.addEventListener('beforeunload', windowBye);
+  window.addEventListener('pagehide', windowBye);
 
   /* ───────── render orchestrator & boot ───────── */
   function renderAll() {

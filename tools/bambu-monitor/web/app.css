@@ -1882,13 +1882,13 @@ html[data-theme="light"] .mh-empty small { color:#7e8e84; }
 .camera-bottom-actions .glass-icon-btn:hover { background: rgba(37, 47, 58, .82); }
 
 
-/* v3.12.2 memory: no live backdrop blur over the video; keep the same translucent glass colours with simpler paint */
+/* v3.14.2 memory: no live backdrop blur over the video; keep the same translucent glass colours with simpler paint */
 .camera-stage .live-pill, .camera-stage .glass-chip, .camera-stage .glass-icon-btn,
 .camera-stage .camera-switch, .camera-stage .camera-play-btn, .camera-stage .hud-chip { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 .camera-stage .hud-chip { background: rgba(9, 13, 15, .64); }
 .camera-stage .camera-play-btn { background: rgba(9, 13, 15, .61); }
 
-/* v3.12.2 fullscreen: reserve space for the single playback toggle so it never covers the task title */
+/* v3.14.2 fullscreen: reserve space for the single playback toggle so it never covers the task title */
 .camera-stage:fullscreen .camera-play-btn { left: 30px; bottom: 24px; width: 46px; height: 46px; }
 .camera-stage:fullscreen .camera-play-btn .ico { width: 23px; height: 23px; }
 .camera-stage:fullscreen .camera-play-btn.is-mini .ico { width: 22px; height: 22px; }

@@ -56,7 +56,7 @@ class DemoServerTests(unittest.TestCase):
         self.assertNotIn("access_code", text)
         self.assertNotIn("DEMO-ONLY", text)
         data = json.loads(text)
-        self.assertEqual(data["app"]["version"], "3.12.2")
+        self.assertEqual(data["app"]["version"], "3.14.2")
         self.assertTrue(data["app"]["lan_only"]); self.assertFalse(data["app"]["cloud"])
         self.assertEqual(data["app"]["features"], {"camera": True, "control": True})
         self.assertEqual(len(data["printers"]), 2)
@@ -103,7 +103,10 @@ class DemoServerTests(unittest.TestCase):
         self.assertIn('id="homeSpeedControl"', html); self.assertEqual(html.count('id="homeLightBtn"'), 1)
         self.assertIn('id="cameraSwitch"', html); self.assertIn('aria-label="选择实况摄像头"', html)
         self.assertIn('id="cameraOriginal"', html); self.assertIn('id="btnCameraEngine"', html)
-        self.assertIn('id="btnCameraPlay"', html); self.assertIn('id="cameraHud"', html); self.assertIn('id="heroHudNozzle"', html); self.assertIn('id="btnCamSnap"', html)
+        self.assertIn('id="btnCameraPlay"', html); self.assertIn('id="cameraHud"', html)
+        self.assertNotIn('id="bootSplash"', html)
+        script = self.get("/app.js")[2].decode("utf-8")
+        self.assertNotIn('hideBootSplash', script); self.assertIn('id="heroHudNozzle"', html); self.assertIn('id="btnCamSnap"', html)
         video_tag = html[html.index('<video id="cameraOriginal"'):html.index('></video>', html.index('<video id="cameraOriginal"'))]
         self.assertNotIn('autoplay', video_tag)  # user must explicitly press Play before the camera is pulled
         self.assertEqual(html.count('id="btnCameraPlay"'), 1); self.assertNotIn('id="cameraPlayHint"', html)

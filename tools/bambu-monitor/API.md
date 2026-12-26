@@ -1,4 +1,4 @@
-# Bambu Deck HTTP API · v3.12.2
+# Bambu Deck HTTP API · v3.14.2
 
 Base URL：`http://NAS-IP:8770`（本机默认 `http://127.0.0.1:8770`）。所有 JSON 为 UTF-8。运行中打开 `/api/docs` 是可视化速查版。
 
@@ -9,7 +9,7 @@ Base URL：`http://NAS-IP:8770`（本机默认 `http://127.0.0.1:8770`）。所�
 ### `GET /api/health`
 
 ````json
-{"ok":true,"version":"3.12.2","lan_only":true}
+{"ok":true,"version":"3.14.2","lan_only":true}
 ```
 
 ### `GET /api/state`
@@ -23,7 +23,7 @@ curl -s http://127.0.0.1:8770/api/state | jq .
 ````json
 {
   "app": {
-    "name": "Bambu Deck", "version": "3.12.2", "demo": false, "lan_only": true, "cloud": false,
+    "name": "Bambu Deck", "version": "3.14.2", "demo": false, "lan_only": true, "cloud": false,
     "features": {"camera": true, "control": true},
     "media": {"ffmpeg": true, "libx264": true}
   },
@@ -253,4 +253,4 @@ while True:
 ## 7. 错误码与版本
 
 - `200` 成功；`201` 新建设备；`400` 参数/白名单/联锁拒绝；`403` 功能停用或跨站；`404` 路径/设备不存在；`409` 相机/直播功能停用或资源未启用；`503` HLS 尚未生成（重试）；`500` 服务内部错误（写日志，不返回凭据）。
-- 版本 `3.12.2` 无云登录/云验证/文件/运动端点，调用它们得 `404`/`400`。API 变更将随 README/版本号注明；本项目非官方 Bambu Lab 产品。
+- 版本 `3.14.2` 无云登录/云验证/文件/运动端点，调用它们得 `404`/`400`。API 变更将随 README/版本号注明；本项目非官方 Bambu Lab 产品。

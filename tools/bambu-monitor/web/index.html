@@ -56,6 +56,7 @@
   <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5l4.5-4v13l-4.5-3.8H4V9.5ZM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
 </svg>
 
+
 <div class="app-shell">
   <div class="sidebar-scrim" id="sidebarScrim"></div>
   <aside class="sidebar" id="sidebar">
@@ -79,7 +80,7 @@
 
     <div class="sidebar-foot">
       <div class="lan-seal"><span class="seal-icon"><svg class="ico"><use href="#i-shield"></use></svg></span><div><strong>仅局域网</strong><small>免账号 · 不经过云端</small></div><i class="seal-dot" id="sealDot"></i></div>
-      <div class="foot-row"><button class="foot-link" id="btnOpenSettings"><svg class="ico"><use href="#i-settings"></use></svg>设置</button><span class="version">v<span id="appVersion">3.12.2</span></span></div>
+      <div class="foot-row"><button class="foot-link" id="btnOpenSettings"><svg class="ico"><use href="#i-settings"></use></svg>设置</button><span class="version">v<span id="appVersion">3.14.2</span></span></div>
     </div>
   </aside>
 
@@ -356,7 +357,7 @@
     <div class="modal-head"><div><span class="eyebrow">PREFERENCES</span><h2 id="settingsTitle">设置</h2><p>所有设置与设备绑定仅保存在本机 / NAS。</p></div><button type="button" class="icon-btn" id="btnCloseSettings" aria-label="关闭"><svg class="ico"><use href="#i-close"></use></svg></button></div>
     <section class="settings-section"><h3>功能开关</h3><div class="pref-row"><div><strong>实时相机画面</strong><span>按需拉取局域网 RTSPS 相机；关闭后同时停止 HLS / 转发，释放相机与 NAS 资源。</span></div><button class="toggle-switch small" id="prefCamera" role="switch" aria-checked="true" aria-label="启用相机"><i></i></button></div><div class="pref-row"><div><strong>允许向打印机发送控制</strong><span>仅任务、速度、温度、手动风速和舱内照明。关闭后变为纯只读监控台。</span></div><button class="toggle-switch small" id="prefControl" role="switch" aria-checked="true" aria-label="允许控制"><i></i></button></div></section>
     <section class="settings-section"><h3>当前打印舱</h3><div class="settings-device" id="settingsDevice"><span class="settings-avatar"><svg class="ico"><use href="#i-printer"></use></svg></span><div><strong id="settingsDeviceName">—</strong><span id="settingsDeviceMeta">—</span></div><span class="lan-pill"><svg class="ico"><use href="#i-shield"></use></svg>LAN</span></div><div class="settings-device-actions"><button type="button" class="btn btn-ghost btn-small" id="btnRefreshFromSettings"><svg class="ico"><use href="#i-refresh"></use></svg>请求全量快照</button><button type="button" class="btn btn-ghost btn-small btn-danger-text" id="btnRemoveDevice"><svg class="ico"><use href="#i-trash"></use></svg>移除这台打印机</button></div></section>
-    <section class="settings-section about-section"><h3>关于 Bambu Deck</h3><div class="about-grid"><div><small>版本</small><strong>v<span id="settingsVersion">3.12.2</span></strong></div><div><small>运行模式</small><strong>仅局域网 · 免账号</strong></div><div><small>遥测通道</small><strong>MQTT / TLS 8883</strong></div><div><small>视频输出</small><strong>MJPEG · HLS · RTMP/SRT</strong></div></div><p class="fine-print"><svg class="ico"><use href="#i-shield"></use></svg>没有云登录、验证码、Token 或云端兜底通道。访问码等凭据不会通过状态 API 返回。</p></section>
+    <section class="settings-section about-section"><h3>关于 Bambu Deck</h3><div class="about-grid"><div><small>版本</small><strong>v<span id="settingsVersion">3.14.2</span></strong></div><div><small>运行模式</small><strong>仅局域网 · 免账号</strong></div><div><small>遥测通道</small><strong>MQTT / TLS 8883</strong></div><div><small>视频输出</small><strong>MJPEG · HLS · RTMP/SRT</strong></div></div><p class="fine-print"><svg class="ico"><use href="#i-shield"></use></svg>没有云登录、验证码、Token 或云端兜底通道。访问码等凭据不会通过状态 API 返回。</p></section>
   </div>
 </dialog>
 
