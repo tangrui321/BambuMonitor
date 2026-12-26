@@ -13,18 +13,24 @@
 
 ## 基于哪些项目开发 / 致谢
 
-本项目是独立第三方局域网 Web 控制台，其协议、界面与实现参考了以下开源项目与公开资料：
+本项目是独立第三方局域网 Web 控制台，**主要参考以下两个开源项目**：
+
+| 主要参考项目 | 链接 | 许可 | 在本项目中的用途 |
+| --- | --- | --- | --- |
+| **Kevincoooool/KSDIY-F101**（开源全志 F101S3 触摸屏开发板与拓竹无线屏应用） | https://github.com/Kevincoooool/KSDIY-F101 | 仓库未声明 LICENSE | 本地原始目录 `KSDIY-F101-master` 即来自该项目；v3.1–v3.3 参考其 F101 拓展屏/网页风格，v3.4 起旧界面已删除 |
+| **ou0826/bambu-monitor**（拓竹打印机 Windows 桌面监控） | https://github.com/ou0826/bambu-monitor | MIT | 局域网直连 MQTT 状态/通知/控制等设计参考；本项目独立重写为纯局域网 Web 控制台，非其代码复制 |
+
+其余协议、界面与运行时参考来源：
 
 | 来源 | 链接 | 在本项目中的用途 |
 | --- | --- | --- |
-| KSDIY-F101 原始项目（用户提供的本地 `KSDIY-F101-master`） | 本地原始目录，未公开仓库 | v3.1–v3.3 参考其拓展屏/网页风格；v3.4 起旧界面已删除，仓库中保留原目录结构 |
 | Bambu Lab 官方 Wiki · 直播功能 | https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera | 官方虚拟摄像头直播链路（RTP/UDP → OBS → 虚拟摄像机）参考 |
 | BambuStudio 官方开源代码 | https://github.com/bambulab/BambuStudio | 对照 `DeviceCore/DevFan.*`、`DevChamber*`、`DevLamp*`、`DevNozzleRackCtrl.cpp`、`DeviceManager.cpp`、`resources/printers/N10.json` 等协议常量与命令用法 |
 | greghesp/ha-bambulab | https://github.com/greghesp/ha-bambulab | Bambu 局域网 MQTT 协议与状态字段交叉参考 |
 | maziggy/bambuddy（PR #3490） | https://github.com/maziggy/bambuddy/pull/3490 | H3C 实机验证贡献：airduct 五路、AMS 3H 九槽、九热端与 `ams_change_filament` 直连齿条载荷编码（本项目独立重新实现） |
 | tbc0309/xTouch-CN（上游 xTouch） | https://github.com/tbc0309/xTouch-CN · https://github.com/xperiments-in/xtouch | 参考 `device.h` / `mqtt.h` / `protocol_telemetry.h` 的新协议命令用法；未复制其 GPL 代码或界面素材 |
 | Chrome for Testing / Chromium（全依赖发行包内） | https://googlechromelabs.github.io/chrome-for-testing/ | v3.10.0–v3.11.0 全依赖版内置浏览器内核 |
-| FFmpeg（gyan.dev essentials 构建，含 libx264） | https://www.gyan.dev/ffmpeg/builds/ · https://ffmpeg.org/ | v3.7–v3.11 原始 H.264 直通 / MJPEG / HLS 服务端处理；v3.12.1 极简版不再内置 |
+| FFmpeg（gyan.dev essentials 构建，含 libx264） | https://www.gyan.dev/ffmpeg/builds/ · https://ffmpeg.org/ | v3.7–v3.11 原始 H.264 直通 / MJPEG / HLS 服务端处理；v3.12.2 极简版不再内置 |
 | Python、PyInstaller、pystray、Pillow | https://www.python.org/ · https://pyinstaller.org/ · https://github.com/moses-palmer/pystray · https://python-pillow.org/ | 后端运行与 Windows 单文件打包、系统托盘 |
 
 详细致谢与能力边界见 [tools/bambu-monitor/README.md](tools/bambu-monitor/README.md#协议依据致谢与边界)。
