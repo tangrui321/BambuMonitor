@@ -1,0 +1,33 @@
+# Host networking variant (SSDP discovery works; no ports mapping needed).
+services:
+  bambu-monitor:
+    build:
+      context: .
+      args:
+        # 恢复旧版一直秒构建所用的 DaoCloud 基础镜像引用；可用 BAMBU_BASE_IMAGE 覆盖
+        BASE_IMAGE: ${BAMBU_BASE_IMAGE:-docker.m.daocloud.io/library/python:3.13-slim-bookworm}
+        APT_MIRROR: https://mirrors.aliyun.com/debian
+        APT_SECURITY_MIRROR: https://mirrors.aliyun.com/debian-security
+    image: bambu-monitor:3.12.1
+    container_name: bambu-monitor-host
+    # 本地构建，绝不去 registry 拉取 bambu-monitor 应用镜像
+    pull_policy: build
+    init: true
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: Asia/Shanghai
+      BAMBU_HOST: 0.0.0.0
+      BAMBU_PORT: "8770"
+      BAMBU_CONFIG: /config/config.json
+      BAMBU_LOG: /config/bambu-monitor.log
+      BAMBU_LIVE_DIR: /tmp/bambu-deck-live
+      BAMBU_CAMERA_WIDTH: "1920"
+      BAMBU_CAMERA_QUALITY: "2"
+      BAMBU_HWACCEL: none
+      BAMBU_LIVE_FPS: "15"
+      BAMBU_LIVE_BITRATE_KBPS: "2500"
+    volumes:
+      - ./config:/config
+      # - ./bin:/opt/ffmpeg
+      # BAMBU_FFMPEG: /opt/ffmpeg/ffmpeg

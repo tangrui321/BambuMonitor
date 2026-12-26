@@ -1,0 +1,17 @@
+# 本机私有配置与凭据（切勿公开）
+config.json
+config/config.json
+bambu-monitor.log*
+
+# 历史发行包体积超过 GitHub 单文件 100MB 限制，改为 GitHub Releases 附件
+归档/
+
+# 构建与打包产物
+__pycache__/
+*.pyc
+.venv/
+*.spec
+tools/bambu-monitor/windows/build/
+tools/bambu-monitor/windows/out/
+tools/bambu-monitor/windows/dist/
+tools/bambu-monitor/.workbuddy/

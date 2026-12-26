@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>直播接入教程 · Bambu Deck</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/docs.css">
+</head>
+<body>
+<div class="doc-bg"></div>
+<header class="doc-header"><div class="doc-header-inner">
+  <a class="doc-brand" href="/"><img src="/favicon.svg" alt="">Bambu Deck<span>.</span></a>
+  <nav><a class="is-current" href="/tutorial">直播教程</a><a href="/api/docs">API 参考</a><a class="open-app" href="/">打开控制台 →</a></nav>
+</div></header>
+<main class="doc-shell">
+  <div class="doc-hero"><span class="eyebrow">HANDBOOK / LIVE VIDEO</span><h1>从官方虚拟摄像头<br>到 <em>NAS 直播输出</em></h1>
+  <p class="lead">拓竹官方教程用 Windows 上的 Bambu Studio 产生本地视频流，再交给 OBS Virtual Camera 和哔哩哔哩直播姬。Bambu Deck 把“产生视频流”这一步搬到了 NAS：不要求 Studio 常驻，不依赖云，直接输出标准 H.264 / HLS，后半段虚拟摄像机流程完全沿用官方思路。</p>
+  <div class="doc-meta"><span>适用 v3.12.1</span><span>H3C · fw 01.01.03.39 实测</span><span>LAN ONLY</span><span>OBS / VLC / RTMP / SRT</span></div></div>
+  <a class="official-banner" href="https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera" target="_blank" rel="noopener noreferrer"><span class="ob-ico">↗</span><div><small>拓竹官方 Wiki · 原始教程</small><strong>Bambu Lab 打印机的直播功能</strong></div><span class="arrow">→</span></a>
+  <div class="doc-layout">
+    <aside class="doc-toc"><strong>本页目录</strong><a href="#map">三种“直播”</a><a href="#official">官方桌面流程</a><a href="#nas">NAS 直接给 OBS</a><a href="#urls">接口速查</a><a href="#relay">RTMP / SRT 直推</a><a href="#faq">排错与边界</a></aside>
+    <article class="doc-body">
+      <section id="map"><h2><span class="num">01</span>先分清三种“直播”</h2>
+        <div class="doc-table-wrap"><table><thead><tr><th>名称</th><th>作用</th><th>谁提供</th></tr></thead><tbody>
+          <tr><td>NAS 视频接口</td><td>把打印舱相机变成 OBS / VLC / 直播软件能读的标准地址：HLS、MJPEG、可选 RTMP/SRT 转发。</td><td>本项目 Bambu Deck</td></tr>
+          <tr><td>OBS Virtual Camera</td><td>把 OBS 合成后的画面伪装成摄像头，供直播软件选择。</td><td>OBS Studio（需安装虚拟摄像机组件）</td></tr>
+          <tr><td>直播平台开播</td><td>把音视频编码并推送到平台服务器，管理房间与观众。</td><td>哔哩哔哩直播姬、OBS 推流或其它直播软件</td></tr>
+        </tbody></table></div>
+        <div class="callout"><span class="ci">◆</span><p><strong>关键：</strong>在 Bambu Deck 点「开启 HLS 直播输出」只是在本机开始编码并提供一个局域网拉流地址，<b>不会自动登录或推流到任何直播平台</b>。还要让 OBS 等软件读取它并完成平台开播；若平台直接提供 RTMP/SRT ingest 地址，才可用本项目的 DIRECT RELAY。</p></div>
+      </section>
+
+      <section id="official"><h2><span class="num">02</span>官方桌面路线：Studio + OBS</h2>
+        <p>官方 Wiki 的流程适用于除 <strong>P1 系列、A1 系列、A2L</strong> 外的机型；H3C 的官方机型配置已启用 <code>virtual_camera: enabled</code>。以下为公开教程整理：</p>
+        <div class="steps">
+          <div class="step-item"><div><h3>Bambu Studio 内开启直播</h3><p>打开 Studio → 顶部 <b>设备</b> → 选要直播的打印机 → 点击 <b>设置</b> → 开启 <b>直播</b>。首次使用会提示安装虚拟摄像头工具包，确认即可。摄像头图标亮红灯代表虚拟摄像机已工作。</p></div></div>
+          <div class="step-item"><div><h3>找到本地 ffmpeg.sdp</h3><p>工具包装到配置文件夹后，在 <code>cameratools</code> 子目录找到 <code>ffmpeg.sdp</code>。Studio 官方仅支持单个虚拟摄像机，切换另一台会停止上一条流。</p>
+            <div class="path-pair"><div class="path-card"><span>WINDOWS</span><strong>Studio 配置目录</strong><p><code>C:/Users/&lt;电脑用户名&gt;/AppData/Roaming/BambuStudio/cameratools/ffmpeg.sdp</code></p></div><div class="path-card"><span>MACOS</span><strong>Studio 配置目录</strong><p><code>/Users/&lt;用户名&gt;/Library/Application Support/BambuStudio/cameratools/ffmpeg.sdp</code></p></div></div>
+          </div></div>
+          <div class="step-item"><div><h3>OBS 添加媒体源</h3><p>安装 OBS Studio → 来源 + → <b>媒体源</b> → 新建并命名 → <b>取消勾选「本地文件」</b> → 「输入」填上面的 <code>ffmpeg.sdp</code> 路径 → 在 <b>FFmpeg 选项</b> 填 <code>protocol_whitelist=file,udp,rtp</code>（英文标点）→ 确定，等 3–5 秒出现舱内画面。</p></div></div>
+          <div class="step-item"><div><h3>启动 OBS 虚拟摄像机并开播</h3><p>OBS 启动虚拟摄像机。以哔哩哔哩直播姬为例：直播素材 → <b>第三方推流</b> → <b>一键添加虚拟摄像机</b> → 摄像头选 <code>OBS Virtual Camera</code> → 开始直播。其它支持摄像头的直播软件同理。也可用 VLC 打开官方 ffmpeg.sdp。</p></div></div>
+        </div>
+        <div class="callout warn"><span class="ci">!</span><p><strong>官方路线的边界：</strong>依赖装有桌面 Studio 的电脑，Studio 要一直运行，远程 OBS 电脑不能直接读取 NAS/别的电脑上的本地 <code>ffmpeg.sdp</code>；且 Studio 自身会占用打印机相机预览。</p></div>
+      </section>
+
+      <section id="nas"><h2><span class="num">03</span>NAS 路线：Bambu Deck 直接输出 HLS</h2>
+        <p>NAS 已拉取打印机局域网 RTSPS 并解码为共享帧。开直播时再把帧编码为 <strong>H.264 / MPEG-TS 分片 + HLS 播放列表</strong>，通过 HTTP 发布。OBS 的媒体源原生支持远端 HLS URL，所以只在“视频从哪里来”这一环替换掉 Studio。</p>
+        <div class="flow-diagram"><div class="flow-step"><small>输入 · LAN</small><strong>H3C 相机 RTSPS</strong></div><span class="flow-arrow">→</span><div class="flow-step"><small>NAS 编码</small><strong>H.264 · HLS · 15 fps</strong></div><span class="flow-arrow">→</span><div class="flow-step"><small>拉流端</small><strong>OBS 媒体源</strong></div><span class="flow-arrow">→</span><div class="flow-step"><small>虚拟摄像机</small><strong>OBS Virtual Camera</strong></div><span class="flow-arrow">→</span><div class="flow-step"><small>开播</small><strong>哔哩哔哩直播姬等</strong></div></div>
+        <figure class="figure"><img src="/screenshots/live.png" alt="Bambu Deck 直播输出界面，显示 HLS 与 MJPEG 地址及官方教程对照" loading="lazy"><figcaption>界面截图来自离线演示模式（合成画面与 DEMO 标识）；真实 NAS 地址会把主机替换为你的局域网 IP 与序列号。</figcaption></figure>
+        <div class="steps">
+          <div class="step-item"><div><h3>先确认总览已有实时画面</h3><p>NAS 与打印机同一 LAN；H3C 需在屏幕打开 <b>设置 → 仅局域网 → 局域网模式实况</b>。若 Bambu Studio/手机 App 正在占用相机，先关闭其实时预览。同一时刻 H3C 只接受一路相机连接。</p></div></div>
+          <div class="step-item"><div><h3>在 NAS 开启 HLS 直播输出</h3><p>打开「直播输出」→ 点击 <b>开启 HLS 直播输出</b>。状态通常 2–4 秒由“正在准备”变 <b>正在直播 · H.264 / HLS</b>，右上角 ON AIR。首次需要 ffmpeg 带 libx264，项目 Docker 镜像已安装 Debian ffmpeg。空闲不直播时不会额外启动 H.264 编码器。</p></div></div>
+          <div class="step-item"><div><h3>复制 HLS 地址，填入 OBS 媒体源</h3><p>复制的格式为 <code>http://NAS-IP:8770/api/live/hls/&lt;序列号&gt;/index.m3u8</code>。必须把 <code>NAS-IP</code> 换成 <b>OBS 所在电脑能访问的 NAS 局域网地址</b>；若你在 NAS 本机用 127.0.0.1 打开界面，要手动替换。OBS → 来源 + → <b>媒体源</b> → 取消「本地文件」→ 输入粘贴 → 可勾选“重新连接媒体源” → 确定，等 3–6 秒。</p></div></div>
+          <div class="step-item"><div><h3>启动 OBS 虚拟摄像机</h3><p>OBS 菜单/控件 → 启动虚拟摄像机。首次 Windows 可能安装虚拟摄像头驱动，macOS 按提示给权限。此时即使直播软件不认 HLS，也能看到一个标准摄像头画面。</p></div></div>
+          <div class="step-item"><div><h3>直播软件添加 OBS Virtual Camera</h3><p>哔哩哔哩直播姬：直播素材/来源 → 第三方推流 → 添加虚拟摄像机 → 选 <code>OBS Virtual Camera</code> → 开播。OBS 里可自行增加麦克风、标题、第二路画面；Bambu Deck 只输出打印机相机的视频，不含音频。</p></div></div>
+          <div class="step-item"><div><h3>结束时正确收尾</h3><p>先停直播推流与 OBS 虚拟摄像机，再回 Bambu Deck「停止直播输出」。停止后若没有网页在观看，相机与解码进程约 4–6 秒释放。直接关闭页面也会按需释放，不把 ffmpeg 常驻在 NAS。</p></div></div>
+        </div>
+        <div class="callout"><span class="ci">◆</span><p><strong>为什么没有照抄 ffmpeg.sdp？</strong>官方 <code>ffmpeg.sdp</code> 是桌面 Studio 的本地 RTP/UDP 描述文件，OBS 要加 <code>protocol_whitelist=file,udp,rtp</code> 才能读本地文件；它不是网络 URL，也无法在 NAS 上凭空生成 Studio 的虚拟摄像机。本项目用标准 HTTP HLS 达到相同目的；你的 OBS 里不应再勾选本地文件或填那个 SDP 白名单来读 HLS 地址。</p></div>
+      </section>
+
+      <section id="urls"><h2><span class="num">04</span>接口地址速查</h2>
+        <div class="doc-table-wrap"><table><thead><tr><th>接口</th><th>地址</th><th>用途</th></tr></thead><tbody>
+          <tr><td>HLS</td><td><code>http://NAS-IP:8770/api/live/hls/&lt;序列号&gt;/index.m3u8</code></td><td>OBS 媒体源、VLC、导播软件。首次 GET 按需启动。分片 2 秒、保留最近 6 个，默认 15 fps / 2.5 Mbps，延迟通常数秒。</td></tr>
+          <tr><td>MJPEG</td><td><code>http://NAS-IP:8770/api/camera/stream?serial=&lt;序列号&gt;</code></td><td>浏览器 img、监控大屏、VLC。低延迟共享实时帧；不适合作为 OBS 的标准直播封装。</td></tr>
+          <tr><td>快照</td><td><code>http://NAS-IP:8770/api/camera/frame?serial=&lt;序列号&gt;</code></td><td>当前最新 JPEG，适合缩略图/低频巡检。</td></tr>
+          <tr><td>RTMP/RTMPS/SRT</td><td>界面 DIRECT RELAY 或 <code>POST /api/live/push</code></td><td>目的地直接提供推流地址时由 NAS 主动外发；不是给 OBS 做 RTMP 接收服务器。</td></tr>
+          <tr><td>实时参数</td><td><code>GET /api/state</code></td><td><code>live.state/frames/playlist_ready</code> 与相机、回执、全部遥测状态。</td></tr>
+        </tbody></table></div>
+        <pre><code># 测试 HLS 播放列表（将 NAS-IP 换成实际地址）
+curl -I "http://NAS-IP:8770/api/live/hls/32XC9B06B6B0700699/index.m3u8"
+
+# 在安装了 ffprobe/ffmpeg 的电脑上验证真实视频流
+ffprobe -hide_banner "http://NAS-IP:8770/api/live/hls/32XC9B06B6B0700699/index.m3u8"</code></pre>
+      </section>
+
+      <section id="relay"><h2><span class="num">05</span>DIRECT RELAY：直接推给 RTMP / RTMPS / SRT</h2>
+        <p>如果直播平台/导播机直接给了你 <strong>推流地址（ingest URL，通常含流密钥）</strong>，可在「直播输出」底部 DIRECT RELAY 粘贴整段地址，由 NAS 直接编码外发。支持 <code>rtmp://</code>、<code>rtmps://</code>、<code>srt://</code>，拒绝 http/file 等其它协议。</p>
+        <ul><li>同一个相机帧缓冲可同时供 HLS、MJPEG 与直推读取，不重复占用打印机相机连接；但直推是额外一次 libx264 编码，会增加 NAS CPU。</li>
+        <li>目标地址<strong>只保存在内存</strong>，不写配置、不写日志、不会从状态 API 返回；界面/日志仅显示如 <code>rtmp://host/app/••••••</code>。提交后输入框清空，服务重启后要重新输入。</li>
+        <li>URL 中的密钥可能出现在同机 ffmpeg 进程参数里，这是本机管理员可见的固有限制；请只在可信 NAS 使用。推送目标断开或拒绝时界面显示已经脱敏的 ffmpeg 错误。</li>
+        <li><strong>验证边界：</strong>真实 H3C → HLS 已实测可解码；本机没有可用的真实 RTMP/SRT 平台地址，因此只验证了协议白名单、脱敏、进程管理及共同编码链路，不声称某个平台已经开播成功。OBS 桥接路线无需提供任何平台密钥给 NAS。</li></ul>
+      </section>
+
+      <section id="faq"><h2><span class="num">06</span>排错与实测边界</h2>
+        <div class="doc-table-wrap"><table><thead><tr><th>现象</th><th>处理</th></tr></thead><tbody>
+          <tr><td>HLS 按钮灰</td><td>检查设置里实时相机功能是否停用；查看 ffmpeg 是否存在、是否能列出 libx264。重建 Docker 镜像或 BAMBU_FFMPEG 指向完整版。</td></tr>
+          <tr><td>状态变红/直播异常</td><td>多数是相机尚无画面：关闭 Studio/手机 App 预览，确认 LAN Only Liveview；先让总览出实时画面，再开直播。</td></tr>
+          <tr><td>OBS 一直缓冲/黑屏</td><td>确认 OBS 媒体源取消本地文件，URL 是 OBS 电脑可访问的 NAS-IP 而非 127.0.0.1；确认端口映射与防火墙；在该电脑用 ffprobe 试同一 URL。</td></tr>
+          <tr><td>提示 protocol_whitelist / SDP</td><td>那是官方桌面 ffmpeg.sdp 路线的本地选项；本项目输出 HTTP HLS，OBS 里不要填本地 SDP 路径。</td></tr>
+          <tr><td>有视频没声音</td><td>本接口只含打印机相机的视频流。OBS/直播姬中另加麦克风或桌面音频并混音。</td></tr>
+          <tr><td>画面延迟数秒</td><td>HLS 分片直播的正常延迟；App 内总览 MJPEG 更实时。可通过 BAMBU_LIVE_FPS / BAMBU_LIVE_BITRATE_KBPS 调低负载，不会变成零延迟。</td></tr>
+          <tr><td>停止后相机还亮几秒</td><td>按需释放宽限约 4–6 秒；之后 ffmpeg 应退出、viewers=0。</td></tr>
+          <tr><td>多平台同时直播</td><td>OBS 多路推流插件或 Restream 类服务，或在 NAS 同时开 HLS 给一个拉流转推端；每多一路 H.264 编码都会多耗 CPU。</td></tr>
+        </tbody></table></div>
+        <h3>本机实测摘要</h3>
+        <ul><li>真实 <strong>Bambu Lab H3C / 固件 01.01.03.39 / 正在打印 25%</strong>：RTSPS 解码输出 1280×822、约 30 fps、D3D11VA 硬解；MJPEG 12 秒收到 280 帧/约 27.6 MB；停止后相机和子进程释放。</li><li>真实相机 → HLS：状态进入 live，生成 <code>#EXTM3U</code> 与分片；ffmpeg 探测 TS 为 H.264 Baseline、yuv420p、1280×822、15 fps、2 秒、约 3.2 Mbps；停止后未留下我方 ffmpeg 子进程。</li><li>演示流 HLS 多段滚动和完整 HTTP 测试通过；无头浏览器实测直播页 ON AIR 状态、复制按钮、移动端无横向溢出。</li><li>本教程的官方桌面步骤来自拓竹公开 Wiki；Bambu Deck 是非官方第三方工具，不绑定或替代 OBS Virtual Camera 驱动。</li></ul>
+      </section>
+
+      <div class="doc-footer"><span>Bambu Deck v3.12.1 · 仅局域网 · 免账号 · <a href="/">返回控制台</a> · <a href="/api/docs">API 参考</a></span><a href="https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera" target="_blank" rel="noopener noreferrer">拓竹官方 Wiki ↗</a></div>
+    </article>
+  </div>
+</main>
+</body>
+</html>

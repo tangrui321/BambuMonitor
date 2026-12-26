@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API 参考 · Bambu Deck</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/docs.css">
+</head>
+<body>
+<div class="doc-bg"></div>
+<header class="doc-header"><div class="doc-header-inner">
+  <a class="doc-brand" href="/"><img src="/favicon.svg" alt="">Bambu Deck<span>.</span></a>
+  <nav><a href="/tutorial">直播教程</a><a class="is-current" href="/api/docs">API 参考</a><a class="open-app" href="/">打开控制台 →</a></nav>
+</div></header>
+<main class="doc-shell">
+  <div class="doc-hero"><span class="eyebrow">HANDBOOK / HTTP API</span><h1>API 参考 <em>v3.12.1</em></h1>
+  <p class="lead">给大屏、Home Assistant、Node-RED、导播软件或自写直播页使用的纯 HTTP/JSON 接口。Base URL 为 <code>http://NAS-IP:8770</code>；无第三方依赖、无云账号、无 API Token。<strong>局域网信任模型</strong>：能访问该端口的 LAN 设备都可读遥测并调用白名单控制，因此请勿暴露公网。写接口额外校验浏览器同源，拒绝跨站请求。</p>
+  <div class="doc-meta"><span>JSON UTF-8</span><span>Cache-Control: no-store</span><span>LAN ONLY</span><span>无运动 / G-code</span></div></div>
+  <div class="doc-layout">
+    <aside class="doc-toc"><strong>目录</strong><a href="#quick">快速开始</a><a href="#state">状态 /api/state</a><a href="#control">白名单控制</a><a href="#camera">相机 MJPEG</a><a href="#live">HLS 直播</a><a href="#push">RTMP / SRT 转发</a><a href="#manage">功能与设备管理</a><a href="#errors">错误码与回执</a></aside>
+    <article class="doc-body">
+      <section id="quick"><h2><span class="num">01</span>快速开始</h2>
+        <pre><code># 健康检查（无敏感信息）
+curl -s http://127.0.0.1:8770/api/health
+# {"ok":true,"version":"3.12.1","lan_only":true}
+
+# 当前全部打印舱：状态、归一化数据、相机/直播元数据
+curl -s http://127.0.0.1:8770/api/state
+
+# 归一化实时状态（替换成你的序列号）
+curl -s "http://127.0.0.1:8770/api/state" &gt; state.json</code></pre>
+        <div class="callout"><span class="ci">◆</span><p>写接口需要 <code>Content-Type: application/json</code>。curl / Python 等非浏览器客户端不带 <code>Origin</code> 可直接调用；浏览器跨站 <code>Origin</code> 不匹配会得到 <b>403</b>。访问码不会在任何响应中出现。</p></div>
+      </section>
+
+      <section id="state"><h2><span class="num">02</span>状态与健康检查</h2>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/health</code><small>存活探针</small></div>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/state</code><small>应用 + 所有打印舱快照</small></div>
+        <p><code>app</code> 包含版本、<code>demo</code>、<code>lan_only:true</code>、<code>cloud:false</code>、<code>features:{camera,control}</code> 与 <code>media:{ffmpeg,libx264}</code>。每台设备快照的主要字段：</p>
+        <div class="doc-table-wrap"><table><thead><tr><th>字段</th><th>说明</th></tr></thead><tbody>
+          <tr><td>connected / service_state / message / report_age</td><td>仅局域网连接态；report_age 为最近遥测帧年龄（秒）。</td></tr>
+          <tr><td>status.state / progress / remaining_minutes / layer / layers / task / plate</td><td>归一化任务状态：RUNNING / PAUSED / IDLE / FINISHED / FAILED / PREPARE / UNKNOWN；任务名含替换字符时回退文件名。</td></tr>
+          <tr><td>status.nozzle / bed / chamber</td><td>各 <code>{now,target}</code>；H3C 打包温度高 16 位目标、低 16 位当前。</td></tr>
+          <tr><td>status.fans / fan_mode</td><td>每项 <code>{key,label,index,percent,controllable,role,note}</code>；H3C 可写 <code>right_aux(index2) / left_aux(10) / chamber(15)</code>。模型冷却、排风、喉管风扇只读。</td></tr>
+          <tr><td>status.lights</td><td>每灯 <code>{node,label,mode,on,lit,controllable}</code>；仅真实上报的 chamber_light 可控。</td></tr>
+          <tr><td>status.ams / hotends / active_hotend</td><td>AMS 3H 九槽、干燥区、当前槽；H3C 九个热端、挂载态、温度/类型/使用时间。</td></tr>
+          <tr><td>status.cameras</td><td><code>{current,current_key,options[{id,key,label,active}],switchable}</code>。H3C/P3C：id4=<code>chamber</code> 舱内摄像头，id5=<code>birdseye</code> 俯视摄像头；内部校准 id1 不暴露。只有一路实况，切换全端生效。</td></tr>
+          <tr><td>status.capabilities</td><td><code>temperature,fan,light,ams_feed,liveview_switch,nozzle_max,bed_max,chamber_max,chamber_min_heat,thermal_unlocked,fan_channels,light_channels</code>。是否可写以服务端实时校验为准。</td></tr>
+          <tr><td>status.hms / print_error / fw / modules / storage</td><td>告警、错误码、固件模块、存储等。</td></tr>
+          <tr><td>camera</td><td><code>state,message,seq,frames,width,height,fps,decoder,viewers,last_frame_age</code>。state: idle / connecting / streaming / error。</td></tr>
+          <tr><td>live / push</td><td>HLS 编码器：<code>enabled,state(idle|starting|live|error),frames,playlist_ready,fps,bitrate_kbps</code>；推流只返回脱敏目标。</td></tr>
+          <tr><td>telemetry / receipts / urls</td><td>内部采集统计（帧计数、字节、字段数）、ACK 回执及相对媒体流地址。原始 JSON 不再由 API 暴露。</td></tr>
+        </tbody></table></div>
+        <pre><code>curl -s http://192.168.31.100:8770/api/state | jq '.printers[0] | {name, state:.status.state, progress:.status.progress, temps:{nozzle:.status.nozzle, bed:.status.bed, chamber:.status.chamber}}'</code></pre>
+      </section>
+
+      <section id="control"><h2><span class="num">04</span>白名单控制</h2>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/control</code><small>application/json</small></div>
+        <p>公共字段 <code>serial</code>、<code>action</code>。成功返回 <code>{"ok":true,"sequence_id":"12","action":"set_temp","summary":"…","count":1,"receipt_status":"sent"}</code>（离线演示 <code>acked</code>）。<code>dry_run:true</code> 只构包校验不发布。校验失败 <b>400</b>，功能停用 <b>403</b>，设备不存在 <b>404</b>。</p>
+        <div class="allow-grid">
+          <div class="allow-card ok"><h3>✓ 仅这些可以写入</h3><ul><li>空闲温控：set_temp（nozzle / bed / chamber）</li><li>空闲风速：fan（right_aux / left_aux / chamber）</li><li>任意连接状态舱灯：light（仅 chamber_light）</li><li>任务：pause / resume / stop（按状态）</li><li>速度：speed level 1–4（运行或暂停）</li><li>AMS 3H：ams_load / ams_unload（仅空闲，受状态联锁）</li><li>摄像头选择：camera_switch（舱内/俯视，打印中也可切，仅改变实况源）</li></ul></div>
+          <div class="allow-card no"><h3>✕ 后端没有生成路径</h3><ul><li>XYZ 点动、归零、调平、换头、挤出</li><li>任意 gcode / gcode_line</li><li>从 SD 启动打印、删除文件、AMS 烘干、固件升级</li><li>发送即返回 400，错误说明已停用。</li></ul></div>
+        </div>
+        <h3>温度目标 · set_temp</h3>
+        <p>仅 <code>capabilities.temperature=true</code>（H3C / P3C）且 <code>thermal_unlocked=true</code>（状态 IDLE / FINISHED / FAILED）时接受。<code>value</code> 必须为整数（JSON number，拒绝字符串/布尔/小数）。以下为统一示例，把 action 换成对应对象：</p>
+        <div class="doc-table-wrap"><table><thead><tr><th>channel</th><th>范围 ℃</th><th>载荷 print.command</th><th>说明</th></tr></thead><tbody>
+          <tr><td>nozzle</td><td>0–350</td><td><code>{"command":"set_nozzle_temp","extruder_index":0,"target_temp":215}</code></td><td>只调当前挂载热端，不切换工具。</td></tr>
+          <tr><td>bed</td><td>0–120</td><td><code>{"command":"set_bed_temp","temp":60}</code></td><td>0 关闭加热目标。</td></tr>
+          <tr><td>chamber</td><td>仅 0 或 40–65</td><td><code>{"command":"set_ctt","ctt_val":50}</code></td><td>0 关闭；低于 40 ℃ 固件不启动加热，所以直接拒绝 1–39。</td></tr>
+        </tbody></table></div>
+        <pre><code>curl -s -X POST http://NAS-IP:8770/api/control \
+  -H 'Content-Type: application/json' \
+  -d '{"serial":"32XC9B06B6B0700699","action":"set_temp","channel":"bed","value":60}'</code></pre>
+        <h3>手动风速 · fan</h3>
+        <p>仅空闲类状态且 <code>capabilities.fan=true</code>。JSON 必须含 <code>fan</code> 和 <code>speed</code>；speed 为 0–100 的整十数，10% 步进。其它风扇返回 400。</p>
+        <div class="doc-table-wrap"><table><thead><tr><th>fan</th><th>fan_index</th><th>说明</th></tr></thead><tbody><tr><td>right_aux</td><td>2</td><td>右侧辅助风扇（冷却时辅助散热）</td></tr><tr><td>left_aux</td><td>10</td><td>左侧辅助风扇</td></tr><tr><td>chamber</td><td>15</td><td>腔体循环风扇</td></tr></tbody></table></div>
+        <pre><code>{"serial":"32XC9…","action":"fan","fan":"chamber","speed":60}
+→ MQTT: {"print":{"sequence_id":"15","command":"set_fan","fan_index":15,"speed":60}}</code></pre>
+        <h3>舱内照明 · light</h3>
+        <p><code>{"serial":"…","action":"light","on":true}</code>，<code>on</code> 必须为布尔值。MQTT：<code>{"system":{"sequence_id":"16","command":"ledctrl","led_node":"chamber_light","led_mode":"on","led_on_time":500,"led_off_time":500,"loop_times":1,"interval_time":1000}}</code>。空闲或打印中均可，只要遥测上报可控舱灯。不提供 work_light / heatbed_light 盲控。</p>
+        <h3>任务与速度</h3>
+        <div class="doc-table-wrap"><table><thead><tr><th>action</th><th>参数</th><th>允许状态 / 载荷</th></tr></thead><tbody>
+          <tr><td>pause</td><td>无</td><td>RUNNING / PREPARE → <code>{"print":{"sequence_id":"…","command":"pause"}}</code></td></tr>
+          <tr><td>resume</td><td>无</td><td>PAUSED / PAUSING → command resume</td></tr>
+          <tr><td>stop</td><td>无</td><td>RUNNING / PAUSED / PAUSING / PREPARE → command stop；不可恢复，UI 强制确认</td></tr>
+          <tr><td>speed</td><td>level:1–4</td><td>仅 RUNNING / PAUSED → <code>{"print":{"sequence_id":"…","command":"print_speed","param":"3"}}</code>；1 静音 50%、2 标准 100%、3 运动 125%、4 狂暴 166%</td></tr>
+        </tbody></table></div>
+        <h3>AMS 3H 进料 / 退料 · ams_load / ams_unload</h3>
+        <p>仅 H3C / P3C 的 AMS 3H（<code>capabilities.ams_feed=true</code>）且空闲 / 完成 / 失败状态可用。槽位 <code>slot</code> 为 0–8（界面显示槽 1–9）。<code>ams_load</code>：<code>target=32, slot_id=k, extruder_id=0, curr_temp/tar_temp=对应耗材喷嘴温区中值</code>；目标槽须有料且不是正在供料的槽。<code>ams_unload</code>：<code>target=255, slot_id=255-k</code>，只可退当前供料槽，AMS 3H 无回卷机构，结束后可能需手动抽丝。</p>
+        <pre><code>{"serial":"32XC9…","action":"ams_load","slot":0}
+→ {"print":{"sequence_id":"19","command":"ams_change_filament","ams_id":32,"target":32,"slot_id":0,"extruder_id":0,"curr_temp":245,"tar_temp":250}}
+
+{"serial":"32XC9…","action":"ams_unload","slot":3}
+→ {"print":{"sequence_id":"20","command":"ams_change_filament","ams_id":32,"target":255,"slot_id":252,"extruder_id":0,"curr_temp":245,"tar_temp":245}}</code></pre>
+        <h3>双摄像头 · camera_switch（别名 switch_camera / liveview_camera）</h3>
+        <p>仅在 <code>capabilities.liveview_switch=true</code> 且上报两个实况镜头时可用；打印中也可切换，不影响任务。同一时刻只有一路 RTSP：<code>chamber</code>=id4 舱内摄像头，<code>birdseye</code>=id5 俯视摄像头（BirdsEye）；也接受整数 camera_id=4|5。切换是打印机全局状态，Studio / Handy / 屏幕会跟随。目标必须已上报且不能是当前镜头。</p>
+        <pre><code>{"serial":"32XC9…","action":"camera_switch","camera":"birdseye"}
+→ {"camera":{"sequence_id":"21","command":"change_liveview_cam_idx","camera_id":5,"peer_name":"studio","version":1}}</code></pre>
+        <p>命令由 MQTT QoS1 发送；打印机 <code>camera</code> 回执的数值 <code>result:0</code> 归一化为 acked，随后 <code>status.cameras.current</code> / <code>ipcam.current_liveview</code> 变为目标才确认画面切换完成。服务端清空旧帧，待确认后重启 RTSP 解码；页面会显示“切换中”，新画面到达后选中高亮更新。</p>
+        <div class="callout warn"><span class="ci">!</span><p><strong>真机验证范围：</strong>2026-12-25 在真实 H3C fw 01.01.03.39 打印中双向验证了仅摄像头选择指令：舱内 id4 → 俯视 id5 成功出图；原始 RTSPS 实测为3D监控模式的1632×1224@30fps H.264，应用显示的1920×1440为编码放大，不是原生4K。再切回舱内 id4 回执 acked、恢复1920×1234约33fps；测试后已恢复原舱内设置。硬件文档的3264×2448@10fps属于2D俯拍创作模式，本版尚不支持原生4K采集。温控、风速、灯光、速度/任务、AMS 进退料仍未向真机写入，仅通过单元测试与离线 H3C 双胞胎；若固件拒绝，<code>receipts[].state</code> 为 <code>rejected</code>。</p></div>
+      </section>
+
+      <section id="camera"><h2><span class="num">05</span>相机：原始 H.264 直通、MJPEG 与快照</h2>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/camera/original?serial=&lt;序列号&gt;</code><small>v3.7 默认 · 原始 H.264 流式 fMP4，客户端解码</small></div>
+        <p>响应 <code>video/mp4</code>，头 <code>X-Bambu-Video-Mode: original-h264-copy</code>。NAS 的 FFmpeg 只把 RTSPS 原压缩码流用 <code>-c:v copy</code> 重新封装成 fragmented MP4（<code>ftyp/moov</code> 初始化 + <code>moof/mdat</code> 分片），<strong>不做服务端视频解码、不缩放、不转码</strong>。前端用自有轻量 MSE 客户端喂给 <code>&lt;video&gt;</code>，由用户端浏览器/GPU 解码；真实原始规格：舱内1680×1080@约30fps，俯视1632×1224@30fps，H.264 High，码率约1Mbps。仅允许一路原始 viewer；演示模式/HLS占用/已有viewer/相机停用返回409；关闭页面后FFmpeg释放。浏览器不支持时UI自动回退下方兼容MJPEG。v3.8 起首页不自动请求该接口：点击中央播放键才拉流；暂停断开并保留最后一帧，信息叠层由 /api/state 驱动、不烧录进视频。</p>
+        <h3 style="margin-top:18px">兼容 MJPEG（回退，由NAS解码缩放）</h3>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/camera/stream?serial=&lt;序列号&gt;</code></div>
+        <p><code>multipart/x-mixed-replace; boundary=frame</code>，每帧完整 JPEG。首次连接按需启动 ffmpeg RTSPS 解码；多个 HTTP 客户端共享同一解码器与帧缓冲。无 viewer 约 6 秒后释放；相机功能关闭返回 409。该模式由 NAS 解码后缩放并逐帧重编码 JPEG（默认1920宽、q2），是兼容回退；不在 NAS 转码请用上方 original 接口。</p>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/camera/frame?serial=&lt;序列号&gt;</code><small>最新一帧 JPEG，X-Frame-Seq</small></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/camera/stop</code><small>{"serial":"…"} 停止该机直播与相机</small></div>
+        <pre><code>&lt;img src="http://NAS-IP:8770/api/camera/stream?serial=32XC9B06B6B0700699" alt="打印舱实时画面"&gt;
+&lt;img src="http://NAS-IP:8770/api/camera/frame?serial=32XC9B06B6B0700699" alt="快照"&gt;</code></pre>
+      </section>
+
+      <section id="live"><h2><span class="num">06</span>HLS 直播输出</h2>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/live/hls/&lt;serial&gt;/index.m3u8</code><small>首次 GET 按需启动</small></div>
+        <div class="endpoint"><span class="method get">GET</span><code>/api/live/hls/&lt;serial&gt;/seg_00000.ts</code><small>video/mp2t</small></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/live/start</code><small>{"serial":"…"} → live starting → live</small></div>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/live/stop</code><small>{"serial":"…"} → idle，释放编码器</small></div>
+        <p>OBS 媒体源 / VLC / 支持 HLS 的直播软件拉取 <code>http://NAS-IP:8770/api/live/hls/&lt;序列号&gt;/index.m3u8</code>。H.264 yuv420p，默认 15 fps、目标 2500 kbps、2 秒分片、保留最近 6 个；可用环境变量 <code>BAMBU_LIVE_FPS</code>（5–30）、<code>BAMBU_LIVE_BITRATE_KBPS</code>（400–12000）调整。首次可能需要数秒生成播放列表（此时请求可能 503，重试即可）；编码器需要 ffmpeg + libx264。停止不影响打印机任务。教程见 <a href="/tutorial">直播接入</a>。</p>
+        <pre><code>curl -s -X POST http://NAS-IP:8770/api/live/start -H 'Content-Type: application/json' -d '{"serial":"32XC9…"}'
+# OBS → 媒体源 → 取消本地文件 → 输入 http://NAS-IP:8770/api/live/hls/32XC9…/index.m3u8
+# OBS → 启动虚拟摄像机 → 直播软件选 OBS Virtual Camera</code></pre>
+      </section>
+
+      <section id="push"><h2><span class="num">07</span>RTMP / RTMPS / SRT 直接转发</h2>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/live/push</code><small>别名 /api/live/push/start</small></div>
+        <p>请求 <code>{"serial":"…","url":"rtmp://host/app/stream-key"}</code>。仅接受 <code>rtmp://</code>、<code>rtmps://</code>、<code>srt://</code>，其它 400；目标只保存在内存，不写配置日志，状态仅返回如 <code>rtmp://host/app/••••••</code>。后台从同一 MJPEG 缓冲编码，RTMP(S) 用 FLV、SRT 用 MPEG-TS。进程异常退出 <code>push.state=error</code> 并给出已脱敏的 stderr 摘要。换目标会先停旧的。转发是可选进阶能力，需要相机启用并额外消耗 libx264 CPU。</p>
+        <div class="endpoint"><span class="method post">POST</span><code>/api/live/push/stop</code><small>{"serial":"…"}</small></div>
+        <p class="muted">未提供真实平台目的地时，仅验证协议校验/脱敏/进程管理与编码器；未声称实际 RTMP/SRT 平台已开播成功。</p>
+      </section>
+
+      <section id="manage"><h2><span class="num">08</span>功能开关与设备管理</h2>
+        <div class="doc-table-wrap"><table><thead><tr><th>方法与路径</th><th>请求 / 返回</th><th>说明</th></tr></thead><tbody>
+          <tr><td>GET /api/printers</td><td><code>{"printers":[{serial,name,ip,model,demo}]}</code></td><td>无访问码。</td></tr>
+          <tr><td>GET /api/features</td><td><code>{"features":{camera,control}}</code></td><td>当前功能开关。</td></tr>
+          <tr><td>POST /api/features</td><td><code>{"camera":false,"control":true}</code></td><td>可单字段。control=false 后 /api/control 全部 403；camera=false 后停止相机/直播并拒绝启动。写盘持久化（演示不写）。</td></tr>
+          <tr><td>GET /api/discover?timeout=3.2</td><td><code>{"devices":[{serial,ip,name,model,model_name}]}</code></td><td>SSDP + 必要时端口扫描；只读公告，不写打印机。</td></tr>
+          <tr><td>POST /api/printers</td><td><code>{"name","ip","serial","access_code","model"}</code> → 201</td><td>IPv4 校验、序列号 8–32 位字母数字、访问码 4–64 位无空白；仅本地 MQTT，不验证云。同序列号更新，空访问码保留旧值（API 不回显）。</td></tr>
+          <tr><td>DELETE /api/printers?serial=…</td><td><code>{"ok":true}</code></td><td>停止并移除设备及私有配置，演示模式拒绝。</td></tr>
+          <tr><td>POST /api/refresh</td><td><code>{"serial":"…"}</code></td><td>请求打印机 pushall。</td></tr>
+        </tbody></table></div>
+      </section>
+
+      <section id="errors"><h2><span class="num">09</span>错误码、回执与集成示例</h2>
+        <div class="doc-table-wrap"><table><thead><tr><th>HTTP</th><th>含义</th></tr></thead><tbody>
+          <tr><td>200 / 201</td><td>成功 / 新建打印机</td></tr><tr><td>400</td><td>参数无效、白名单禁止、范围或状态联锁拒绝、推流 URL 不支持；JSON <code>{"error":"中文原因"}</code></td></tr>
+          <tr><td>403</td><td>控件功能已停用或跨站 Origin 被拒</td></tr><tr><td>404</td><td>路径或打印机不存在</td></tr><tr><td>409</td><td>相机/直播功能关闭或相机模块未启用</td></tr>
+          <tr><td>503</td><td>HLS 播放列表/分片尚未生成，稍后重试</td></tr><tr><td>500</td><td>内部错误，只写服务端日志，不回传凭据</td></tr>
+        </tbody></table></div>
+        <p><strong>回执：</strong><code>state.receipts[]</code> 给出序号、动作、摘要、sent/acked/rejected 及 reason。acked 仅表示打印机 MQTT 确认，不等于物理温度已到目标；最终以 <code>status.nozzle/bed/chamber/fans</code> 实时回流为准。</p>
+        <pre><code>import json, time, urllib.request
+BASE = "http://192.168.31.100:8770"
+SERIAL = "32XC9B06B6B0700699"
+
+def get(path):
+    return json.load(urllib.request.urlopen(BASE + path, timeout=8))
+
+def action(payload):
+    req = urllib.request.Request(BASE + "/api/control",
+        data=json.dumps({"serial": SERIAL, **payload}).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    return json.load(urllib.request.urlopen(req, timeout=8))
+
+# 只读循环
+while True:
+    p = get("/api/state")["printers"][0]
+    s = p["status"]
+    print(s["state"], s["progress"], s["nozzle"], s["bed"], p["receipts"][-1:])
+    # 示例：仅在空闲且原生可控时；按自己的安全策略删除或保留
+    # if s["state"] == "IDLE" and s["capabilities"]["temperature"]:
+    #     print(action({"action": "set_temp", "channel": "nozzle", "value": 200}))
+    time.sleep(1)</code></pre>
+        <p class="muted">完整 Markdown 版见项目源码 API.md。Bambu Deck 为非官方第三方工具；原生命令支持取决于机型与固件，写入前请确认材料与安全范围。</p>
+      </section>
+      <div class="doc-footer"><span>Bambu Deck v3.12.1 · HTTP API · <a href="/">控制台</a> · <a href="/tutorial">直播教程</a></span><span>LAN only · No cloud token</span></div>
+    </article>
+  </div>
+</main>
+</body>
+</html>

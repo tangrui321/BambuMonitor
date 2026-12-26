@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141414">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Bambu Deck — 拓竹打印机局域网实时监控、原生感控制台与直播输出。免云账号，适合 NAS 部署。">
+  <title>Bambu Deck · 局域网打印舱</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="url(#lg)"/><path d="M20 7.5c1.2 5.6 5.2 8.4 8.8 12.1 4.2 4.3 3.9 10.1-.3 13.1-4.1 2.9-11.9 2.9-16-.6-3.7-3.2-3.8-7.8-.6-11.3 1-.9 2.1-1.8 3.1-2.9-.2 2.7 1.1 4.4 2.7 5.5-.1-6 .8-11.2 2.3-15.9Z" fill="#fff" fill-opacity=".94"/><path d="M19.9 18.4c2 2.3 4.3 4.4 4.4 7.1.1 2.7-1.8 4.5-4.4 4.5s-4.6-1.8-4.5-4.4c.1-2.7 2.4-4.9 4.5-7.2Z" fill="#172103"/><defs><linearGradient id="lg" x1="3" y1="2" x2="37" y2="39" gradientUnits="userSpaceOnUse"><stop stop-color="#00c853"/><stop offset="1" stop-color="#008c38"/></linearGradient></defs></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.3"/><circle cx="9" cy="17" r="2.3"/><path d="M4 12h4M12 12h8"/><circle cx="10" cy="12" r="2"/></symbol>
+  <symbol id="i-broadcast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.3"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.7 8.7 0 0 1 9.8 3.5 8.8 8.8 0 1 0 20.5 14.2Z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.4-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.4 4.5L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3l1.5-2h7l1.5 2h3a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8.5 4H4v4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.8v14.4a.8.8 0 0 0 1.2.7l11-7.2a.8.8 0 0 0 0-1.4l-11-7.2a.8.8 0 0 0-1.2.7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="4.5" width="4" height="15" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="4.5" width="4" height="15" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.6c0 4.5 3.1 7.9 7.5 9.4 4.4-1.5 7.5-4.9 7.5-9.4V6L12 3Z"/><path d="m8.7 12 2.2 2.2 4.4-4.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><circle cx="12" cy="15.5" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9.5a13 13 0 0 1 18 0M6.2 13a8.5 8.5 0 0 1 11.6 0M9.3 16.4a4 4 0 0 1 5.4 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.2 2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.5 9 4.8-9 4.8-9-4.8 9-4.8ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 8V4.5h10V8M7 17H5a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-2"/><rect x="7" y="13.5" width="10" height="6" rx="1"/><circle cx="18" cy="10.5" r=".8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-nozzle" viewBox="0 0 24 24"><path d="M7 3.5h10v4l-2 2v4.2L15 17l-3 4-3-4 .8-3.3V9.5l-2-2v-4Z"/><path d="M9 7.3h6M9.5 16.5h5"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3.5 15.5h17M5.5 15.5v4M18.5 15.5v4M8 11.5c0-2 1.3-3.5 1.3-5.5M12 11.5c0-2.5 1.6-4.3 1.6-7M16 11.5c0-1.6.8-2.8.8-4.2"/></symbol>
+  <symbol id="i-chamber" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 8.5a5.5 5.5 0 0 1 8 0M10.2 11a2.8 2.8 0 0 1 3.6 0"/><circle cx="12" cy="14" r=".9" fill="currentColor" stroke="none"/><path d="M8 17.2h8"/></symbol>
+  <symbol id="i-fan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c.2-3.2-1.4-6.2-4.2-6.2-2.4 0-3 3.4-.6 5.1 1.4 1 3.5 1.1 4.8 1.1ZM13.8 12c3.2.2 6.2-1.4 6.2-4.2 0-2.4-3.4-3-5.1-.6-1 1.4-1.1 3.5-1.1 4.8ZM12 13.8c-.2 3.2 1.4 6.2 4.2 6.2 2.4 0 3-3.4.6-5.1-1.4-1-3.5-1.1-4.8-1.1ZM10.2 12c-3.2-.2-6.2 1.4-6.2 4.2 0 2.4 3.4 3 5.1.6 1-1.4 1.1-3.5 1.1-4.8Z"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><path d="M8.5 14.5a6.2 6.2 0 1 1 7 0c-.8.6-1.3 1.3-1.3 2.2v.8H9.8v-.8c0-.9-.5-1.6-1.3-2.2ZM9.8 20h4.4M10.5 22h3"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M10 13.3V5.5a2.3 2.3 0 0 1 4.6 0v7.8a4.3 4.3 0 1 1-4.6 0Z"/><path d="M12.3 9v7"/><circle cx="12.3" cy="17.5" r="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11.5" height="11.5" rx="2.2"/><path d="M16 8V6.5A2 2 0 0 0 14 4.5H6.5a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2H8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4.2l2.8-2.8a4.5 4.5 0 0 0-6.4-6.4L11.6 6.2M14 10a4.5 4.5 0 0 0-6.4-.2l-2.8 2.8a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M13.5 4.5H19.5V10.5M19.5 4.5 11 13M10 5.5H6.5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.2 12 4.7l4.5 4.5M4.5 19.5h15"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5l4.5-4v13l-4.5-3.8H4V9.5ZM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+</svg>
+
+<div class="app-shell">
+  <div class="sidebar-scrim" id="sidebarScrim"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <svg class="brand-mark" aria-hidden="true"><use href="#i-logo"></use></svg>
+      <div class="brand-copy"><strong>Bambu Deck<span>.</span></strong><small>LOCAL PRINT COCKPIT</small></div>
+      <button class="icon-btn sidebar-close" id="btnCloseSidebar" aria-label="收起侧栏"><svg class="ico"><use href="#i-close"></use></svg></button>
+    </div>
+
+    <nav class="primary-nav" aria-label="工作区">
+      <span class="nav-caption">工作区</span>
+      <button class="nav-item is-active" data-view="overview"><svg class="ico"><use href="#i-grid"></use></svg><span class="nav-label">总览</span><kbd>1</kbd></button>
+      <button class="nav-item" data-view="control"><svg class="ico"><use href="#i-sliders"></use></svg><span class="nav-label">控制中心</span><kbd>2</kbd></button>
+      <button class="nav-item" data-view="live"><svg class="ico"><use href="#i-broadcast"></use></svg><span class="nav-label">直播输出</span><span class="nav-beta">OBS</span></button>
+    </nav>
+
+    <div class="device-section">
+      <div class="device-heading"><span>打印舱</span><span class="count-badge" id="deviceCount">0</span><button class="mini-add" id="btnAddSide" title="接入打印机" aria-label="接入打印机"><svg class="ico"><use href="#i-plus"></use></svg></button></div>
+      <div class="device-list" id="deviceList"></div>
+    </div>
+
+    <div class="sidebar-foot">
+      <div class="lan-seal"><span class="seal-icon"><svg class="ico"><use href="#i-shield"></use></svg></span><div><strong>仅局域网</strong><small>免账号 · 不经过云端</small></div><i class="seal-dot" id="sealDot"></i></div>
+      <div class="foot-row"><button class="foot-link" id="btnOpenSettings"><svg class="ico"><use href="#i-settings"></use></svg>设置</button><span class="version">v<span id="appVersion">3.12.1</span></span></div>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn mobile-menu" id="btnOpenSidebar" aria-label="打开侧栏"><svg class="ico"><use href="#i-menu"></use></svg></button>
+        <div class="page-heading"><span class="eyebrow" id="pageEyebrow">WORKSPACE / 01</span><h1 id="pageTitle">总览</h1><p id="pageSub">实时画面与打印舱状态</p></div>
+      </div>
+      <div class="topbar-right">
+        <div class="top-clock" aria-label="本机时间"><strong id="clockTime">--:--</strong><span id="clockDate">—</span></div>
+        <span class="top-divider"></span>
+        <button class="icon-btn" id="btnRefresh" title="请求打印机推送全量快照 (R)" aria-label="刷新打印机快照"><svg class="ico"><use href="#i-refresh"></use></svg></button>
+        <button class="icon-btn" id="btnTheme" title="切换浅色 / 深色主题" aria-label="切换主题"><svg class="ico theme-icon-moon"><use href="#i-moon"></use></svg><svg class="ico theme-icon-sun"><use href="#i-sun"></use></svg></button>
+        <button class="btn btn-primary top-add" id="btnAddTop"><svg class="ico"><use href="#i-plus"></use></svg><span>接入打印机</span></button>
+      </div>
+    </header>
+
+    <div class="demo-ribbon hidden" id="demoRibbon"><span class="demo-tag">DEMO</span><span>离线演示模式 · 界面里的相机画面与打印机数据均为合成示例，不会连接真实设备。</span></div>
+    <div class="offline-ribbon hidden" id="offlineRibbon"><svg class="ico"><use href="#i-info"></use></svg><span>与 NAS 服务的连接中断，正在自动重试…</span></div>
+
+    <div class="views" id="views">
+      <!-- ══════════════ 总览 ══════════════ -->
+      <section class="view is-active" id="view-overview" data-view="overview" aria-label="总览">
+        <div class="empty-state hidden" id="emptyState">
+          <div class="empty-orbit"><span></span><svg class="ico"><use href="#i-printer"></use></svg></div>
+          <span class="eyebrow">FIRST LIGHT</span><h2>接入第一台打印舱</h2><p>输入打印机的局域网 IP、序列号和访问码。全部数据只在当前网络内流转，不需要拓竹云账号。</p>
+          <div class="empty-actions"><button class="btn btn-primary" id="btnEmptyAdd"><svg class="ico"><use href="#i-plus"></use></svg>接入打印机</button><button class="btn btn-ghost" id="btnEmptyDemo"><svg class="ico"><use href="#i-info"></use></svg>查看部署说明</button></div>
+        </div>
+
+        <div class="overview-wrap" id="overviewContent">
+          <div class="overview-top">
+            <article class="surface camera-card" id="cameraCard">
+              <div class="camera-stage" id="cameraStage" data-state="idle">
+                <img id="cameraImage" alt="打印舱实时画面" draggable="false">
+                <video id="cameraOriginal" muted playsinline disablePictureInPicture aria-label="原始码流实时画面（客户端解码）"></video>
+                <canvas id="cameraNative" aria-label="本地解码实时画面（WebCodecs）"></canvas>
+                <canvas id="cameraPoster" aria-hidden="true"></canvas>
+                <div class="camera-fallback" id="cameraFallback">
+                  <div class="radar"><i></i><i></i><span><svg class="ico"><use href="#i-camera"></use></svg></span></div>
+                  <strong id="cameraFallbackTitle">正在唤醒相机…</strong><p id="cameraFallbackMsg">局域网实时拉流</p>
+                  <button class="btn btn-glass hidden" id="btnCamRetry"><svg class="ico"><use href="#i-refresh"></use></svg>重新连接</button>
+                </div>
+                <button type="button" class="camera-play-btn" id="btnCameraPlay" title="播放实时画面" aria-label="播放实时画面"><svg class="ico icon-play"><use href="#i-play"></use></svg><svg class="ico icon-pause"><use href="#i-pause"></use></svg></button>
+                <div class="camera-top">
+                  <span class="live-pill" id="livePill"><i></i><span id="livePillText">待机</span></span>
+                  <div class="camera-switch" id="cameraSwitch" role="group" aria-label="选择实况摄像头" title="切换打印机的实况摄像头；同一时间只有一路画面，会影响 Studio / Handy 等其他查看端" hidden></div>
+                  <div class="camera-top-right"><button type="button" class="glass-chip decoder-chip camera-engine-btn" id="btnCameraEngine" title="切换实时预览解码方式">原画 · 本机硬解</button></div>
+                </div>
+                <div class="camera-hud" id="cameraHud" aria-label="视频叠加信息">
+                  <span class="hud-chip hud-progress" title="当前打印进度"><i class="hud-ring" id="heroHudRing"></i><b id="heroHudProgress">0%</b></span>
+                  <span class="hud-chip" title="喷嘴当前温度"><svg class="ico"><use href="#i-nozzle"></use></svg><b id="heroHudNozzle">—</b><small>°C</small></span>
+                  <span class="hud-chip" title="热床当前温度"><svg class="ico"><use href="#i-bed"></use></svg><b id="heroHudBed">—</b><small>°C</small></span>
+                </div>
+                <div class="camera-bottom">
+                  <div class="hero-job"><span class="eyebrow" id="heroEyebrow">正在观看</span><strong id="heroTask">—</strong></div>
+                  <div class="camera-bottom-right">
+                    <div class="hero-cam-meta"><span><svg class="ico"><use href="#i-layers"></use></svg><b id="heroLayer">—</b></span><span class="hero-dot"></span><span id="heroPlate">PLATE 01</span></div>
+                    <div class="camera-bottom-actions"><button type="button" class="glass-icon-btn" id="btnCamSnap" title="保存当前画面截图" aria-label="保存当前画面截图"><svg class="ico"><use href="#i-camera"></use></svg></button><button type="button" class="glass-icon-btn" id="btnFullCam" title="全屏观看" aria-label="全屏观看"><svg class="ico"><use href="#i-expand"></use></svg></button></div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="surface job-card" id="jobCard">
+              <div class="card-top"><span class="eyebrow">当前打印</span><span class="state-badge" id="stateBadge"><i></i><span id="stateBadgeText">等待连接</span></span></div>
+              <div class="job-hero">
+                <div class="progress-orbit">
+                  <svg viewBox="0 0 160 160" aria-hidden="true"><circle class="orbit-track" cx="80" cy="80" r="66"></circle><circle class="orbit-ticks" cx="80" cy="80" r="76"></circle><circle class="orbit-value" id="progressCircle" cx="80" cy="80" r="66"></circle></svg>
+                  <div class="orbit-center"><div><strong id="progressValue">0</strong><span>%</span></div><small id="progressCaption">已完成</small></div>
+                </div>
+                <div class="job-title-block"><h2 id="jobTask">正在读取任务…</h2><p id="jobSub">等待打印机上报</p></div>
+              </div>
+              <div class="job-stats">
+                <div><span><svg class="ico"><use href="#i-clock"></use></svg>剩余时间</span><strong id="remainTime">—</strong></div>
+                <div><span><svg class="ico"><use href="#i-broadcast"></use></svg>预计完成</span><strong id="etaTime">—</strong></div>
+                <div><span><svg class="ico"><use href="#i-layers"></use></svg>当前层数</span><strong id="layerCount">—</strong></div>
+                <div><span><svg class="ico"><use href="#i-thermo"></use></svg>速度档位</span><strong id="speedName">—</strong></div>
+              </div>
+              <div class="job-actions">
+                <button class="btn btn-soft" id="quickPause"><svg class="ico"><use href="#i-pause"></use></svg>暂停</button>
+                <button class="btn btn-soft" id="quickResume"><svg class="ico"><use href="#i-play"></use></svg>继续</button>
+                <button class="btn btn-soft btn-danger-soft" id="quickStop"><svg class="ico"><use href="#i-stop"></use></svg>停止</button>
+                <button type="button" class="btn btn-soft home-light-btn" id="homeLightBtn" aria-pressed="false" title="切换舱内照明"><svg class="ico"><use href="#i-light"></use></svg><span>舱内灯</span><b id="homeLightText">—</b></button>
+              </div>
+              <div class="job-speed" aria-label="打印速度快捷控制">
+                <div class="job-speed-head"><span><svg class="ico"><use href="#i-volume"></use></svg>打印速度</span><small id="homeSpeedHint">打印中可实时切换</small></div>
+                <div class="speed-segmented job-speed-seg" id="homeSpeedControl" role="group" aria-label="打印速度档位"><button type="button" data-speed="1"><b>静音</b><small>50%</small></button><button type="button" data-speed="2"><b>标准</b><small>100%</small></button><button type="button" data-speed="3"><b>运动</b><small>125%</small></button><button type="button" data-speed="4"><b>狂暴</b><small>166%</small></button></div>
+              </div>
+              <div class="job-foot"><span><svg class="ico"><use href="#i-wifi"></use></svg><b id="jobWifi">—</b></span><span class="job-link"><i></i>局域网直连</span></div>
+            </article>
+          </div>
+
+          <div class="alert-strip hidden" id="overviewAlert"><svg class="ico"><use href="#i-info"></use></svg><span id="overviewAlertText"></span></div>
+
+          <div class="overview-lower">
+            <article class="surface thermal-card">
+              <div class="card-top"><div><span class="eyebrow">THERMAL</span><h2>温度</h2></div><button class="text-link" data-goto="control">精细调节<svg class="ico"><use href="#i-arrow"></use></svg></button></div>
+              <div class="overview-temps">
+                <div class="ov-temp nozzle" id="ovTempNozzle"><div class="ov-temp-head"><span class="temp-symbol"><svg class="ico"><use href="#i-nozzle"></use></svg></span><span>喷嘴</span></div><div class="ov-temp-value"><strong id="ovNozzleNow">—</strong><span>°C</span></div><div class="ov-temp-meta"><span>目标 <b id="ovNozzleTarget">—</b>°</span><em id="ovNozzleState">实时</em></div><div class="meter"><i id="ovNozzleBar"></i></div></div>
+                <div class="ov-temp bed" id="ovTempBed"><div class="ov-temp-head"><span class="temp-symbol"><svg class="ico"><use href="#i-bed"></use></svg></span><span>热床</span></div><div class="ov-temp-value"><strong id="ovBedNow">—</strong><span>°C</span></div><div class="ov-temp-meta"><span>目标 <b id="ovBedTarget">—</b>°</span><em id="ovBedState">实时</em></div><div class="meter"><i id="ovBedBar"></i></div></div>
+                <div class="ov-temp chamber" id="ovTempChamber"><div class="ov-temp-head"><span class="temp-symbol"><svg class="ico"><use href="#i-chamber"></use></svg></span><span>腔体</span></div><div class="ov-temp-value"><strong id="ovChamberNow">—</strong><span>°C</span></div><div class="ov-temp-meta"><span>目标 <b id="ovChamberTarget">—</b>°</span><em id="ovChamberState">实时</em></div><div class="meter"><i id="ovChamberBar"></i></div></div>
+              </div>
+            </article>
+
+            <article class="surface airflow-card">
+              <div class="card-top"><div><span class="eyebrow">AIRFLOW</span><h2>气流</h2></div><span class="mode-chip" id="ovFanMode">—</span></div>
+              <div class="fan-summary" id="fanSummary"></div>
+            </article>
+
+            <article class="surface materials-card">
+              <div class="card-top"><div><span class="eyebrow">MATERIALS</span><h2>耗材仓</h2></div><span class="muted-tag" id="ovAmsName">AMS</span></div>
+              <div class="materials-body" id="materialsBody"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 控制中心 ══════════════ -->
+      <section class="view" id="view-control" data-view="control" aria-label="控制中心">
+        <div class="control-grid" id="controlContent">
+          <article class="surface thermal-control">
+            <div class="card-top"><div><span class="eyebrow">THERMAL MANAGEMENT</span><h2>热管理</h2><p class="card-sub">设定目标温度，打印机按材料工艺自主控温</p></div><span class="safety-chip"><svg class="ico"><use href="#i-shield"></use></svg>原生指令 · 白名单</span></div>
+            <div class="lock-banner" id="thermalLock"><span class="lock-ico"><svg class="ico"><use href="#i-lock"></use></svg></span><div><strong id="thermalLockTitle">检查打印机状态…</strong><span id="thermalLockText">等待实时遥测</span></div></div>
+
+            <div class="temp-channels">
+              <div class="temp-channel nozzle" data-channel="nozzle">
+                <div class="channel-head"><div class="channel-name"><span class="channel-ico"><svg class="ico"><use href="#i-nozzle"></use></svg></span><div><strong>喷嘴热端</strong><small id="ctrlNozzleHint">当前工作喷头 · 原生 set_nozzle_temp</small></div></div><span class="live-reading"><i></i>实时温度</span></div>
+                <div class="channel-body">
+                  <div class="temp-readout"><div class="temp-now"><strong id="ctrlNozzleNow">—</strong><span>°C</span></div><div class="temp-target-now">当前目标 <b id="ctrlNozzleTarget">—</b> °C</div></div>
+                  <div class="temp-setter">
+                    <div class="temp-slider-row"><button class="step-btn" data-temp-step="-5" data-channel="nozzle" aria-label="降低 5 度">−</button><input type="range" id="ctrlNozzleRange" data-temp-range="nozzle" min="0" max="350" step="1" aria-label="喷嘴目标温度"><button class="step-btn" data-temp-step="5" data-channel="nozzle" aria-label="升高 5 度">+</button><label class="temp-number"><input type="number" id="ctrlNozzleInput" data-temp-input="nozzle" min="0" max="350" step="1" inputmode="numeric" aria-label="喷嘴目标温度数值"><span>°C</span></label><button class="btn btn-apply" data-temp-apply="nozzle"><svg class="ico"><use href="#i-check"></use></svg>设定</button></div>
+                    <div class="temp-presets"><span>常用</span><button data-temp-preset="0" data-channel="nozzle">关闭</button><button data-temp-preset="190" data-channel="nozzle">PLA 190°</button><button data-temp-preset="215" data-channel="nozzle">215°</button><button data-temp-preset="245" data-channel="nozzle">PETG 245°</button><button data-temp-preset="280" data-channel="nozzle">ABS 280°</button></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="temp-channel bed" data-channel="bed">
+                <div class="channel-head"><div class="channel-name"><span class="channel-ico"><svg class="ico"><use href="#i-bed"></use></svg></span><div><strong>热床</strong><small>PEI / 纹理板 · 原生 set_bed_temp</small></div></div><span class="live-reading"><i></i>实时温度</span></div>
+                <div class="channel-body">
+                  <div class="temp-readout"><div class="temp-now"><strong id="ctrlBedNow">—</strong><span>°C</span></div><div class="temp-target-now">当前目标 <b id="ctrlBedTarget">—</b> °C</div></div>
+                  <div class="temp-setter">
+                    <div class="temp-slider-row"><button class="step-btn" data-temp-step="-5" data-channel="bed" aria-label="降低 5 度">−</button><input type="range" id="ctrlBedRange" data-temp-range="bed" min="0" max="120" step="1" aria-label="热床目标温度"><button class="step-btn" data-temp-step="5" data-channel="bed" aria-label="升高 5 度">+</button><label class="temp-number"><input type="number" id="ctrlBedInput" data-temp-input="bed" min="0" max="120" step="1" inputmode="numeric" aria-label="热床目标温度数值"><span>°C</span></label><button class="btn btn-apply" data-temp-apply="bed"><svg class="ico"><use href="#i-check"></use></svg>设定</button></div>
+                    <div class="temp-presets"><span>常用</span><button data-temp-preset="0" data-channel="bed">关闭</button><button data-temp-preset="60" data-channel="bed">PLA 60°</button><button data-temp-preset="70" data-channel="bed">PETG 70°</button><button data-temp-preset="100" data-channel="bed">ABS 100°</button></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="temp-channel chamber" data-channel="chamber">
+                <div class="channel-head"><div class="channel-name"><span class="channel-ico"><svg class="ico"><use href="#i-chamber"></use></svg></span><div><strong>腔体加热</strong><small>0 °C 关闭加热 · 启动阈值为 40 °C</small></div></div><span class="live-reading"><i></i>实时温度</span></div>
+                <div class="channel-body">
+                  <div class="temp-readout"><div class="temp-now"><strong id="ctrlChamberNow">—</strong><span>°C</span></div><div class="temp-target-now">当前目标 <b id="ctrlChamberTarget">—</b> °C</div></div>
+                  <div class="temp-setter">
+                    <div class="temp-slider-row"><button class="step-btn" data-temp-step="-1" data-channel="chamber" aria-label="降低腔体目标">−</button><input type="range" id="ctrlChamberRange" data-temp-range="chamber" min="0" max="26" step="1" aria-label="腔体目标温度"><button class="step-btn" data-temp-step="1" data-channel="chamber" aria-label="升高腔体目标">+</button><label class="temp-number"><input type="number" id="ctrlChamberInput" data-temp-input="chamber" min="0" max="65" step="1" inputmode="numeric" aria-label="腔体目标温度数值"><span>°C</span></label><button class="btn btn-apply" data-temp-apply="chamber"><svg class="ico"><use href="#i-check"></use></svg>设定</button></div>
+                    <div class="temp-presets"><span>常用</span><button data-temp-preset="0" data-channel="chamber">关闭</button><button data-temp-preset="40" data-channel="chamber">40°</button><button data-temp-preset="50" data-channel="chamber">50°</button><button data-temp-preset="60" data-channel="chamber">60°</button><button data-temp-preset="65" data-channel="chamber">65°</button></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="fine-print"><svg class="ico"><use href="#i-info"></use></svg>为防止干扰正在执行的切片工艺，打印、暂停或准备期间热管理会自动锁定；空闲后才接受温度目标。喷嘴通道仅调节当前挂载的热端。</p>
+          </article>
+
+          <div class="control-side">
+            <article class="surface airflow-control">
+              <div class="card-top"><div><span class="eyebrow">MANUAL AIRFLOW</span><h2>手动风速</h2><p class="card-sub">只开放 H3C 可手动调速的三路风扇</p></div><span class="native-tag" id="fanProtocolTag">set_fan</span></div>
+              <div class="lock-banner compact" id="fanLock"><span class="lock-ico"><svg class="ico"><use href="#i-lock"></use></svg></span><div><strong id="fanLockTitle">检查打印机状态…</strong><span id="fanLockText">等待实时遥测</span></div></div>
+              <div class="fan-controls" id="fanControls"></div>
+              <div class="fan-readonly"><div class="readonly-head"><span>只读 · 固件自动调节</span><span class="tiny-dot"></span></div><div class="readonly-list" id="fanReadonly"></div></div>
+              <p class="fine-print"><svg class="ico"><use href="#i-info"></use></svg>模型冷却、排风与喉管风扇由固件闭环控制，不提供手动入口。风速按 10% 步进，松开滑块即发送。</p>
+            </article>
+
+            <article class="surface lighting-control" id="lightingCard">
+              <div class="lighting-copy"><span class="light-orb"><svg class="ico"><use href="#i-light"></use></svg></span><div><span class="eyebrow">ENCLOSURE LIGHT</span><h2>舱内照明</h2><p id="lightStatusText">读取灯光状态…</p></div></div>
+              <div class="light-switch-wrap"><span id="lightStateLabel">关</span><button class="toggle-switch" id="lightSwitch" role="switch" aria-checked="false" aria-label="舱内照明开关"><i></i></button></div>
+            </article>
+
+          </div>
+
+          <!-- v3.5 · 耗材管理 replaces the former bottom Print Job & Speed card -->
+          <article class="surface material-hub" id="amsControlCard">
+            <div class="mh-head">
+              <div class="mh-title"><span class="eyebrow">FILAMENT MANAGEMENT · AMS 3H</span><h2><svg class="ico"><use href="#i-layers"></use></svg>耗材管理</h2><p>查看九槽颜色、材质、余量与烘干状态；空闲时选择槽位进料或为当前供料槽退料。</p></div>
+              <div class="mh-zones" id="mgmtZones"></div>
+            </div>
+            <div class="mh-body">
+              <div class="mh-left">
+                <div class="mh-section-head"><span>AMS 3H 料仓</span><b id="mgmtSummary">—</b></div>
+                <div class="mgmt-slots" id="mgmtSlots"><div class="mh-empty">等待 AMS 耗材数据…</div></div>
+              </div>
+              <div class="mh-right">
+                <div class="mh-control-title"><span class="mh-control-ico"><svg class="ico"><use href="#i-sliders"></use></svg></span><div><h3>进料 / 退料</h3><small>AMS 3H · 原生指令 · 空闲时可操作</small></div><span class="native-tag">AMS 3H</span></div>
+                <div class="lock-banner compact" id="amsLock"><span class="lock-ico"><svg class="ico"><use href="#i-lock"></use></svg></span><div><strong id="amsLockTitle">检查供料状态…</strong><span id="amsLockText">等待实时遥测</span></div></div>
+                <div class="modern-ams-row">
+                  <label class="modern-ams-select"><span>AMS 单元</span><select id="modernAmsUnit" aria-label="AMS 单元"></select></label>
+                  <label class="modern-ams-select grow"><span>目标槽位</span><select id="modernAmsSlot" aria-label="AMS 槽位"></select></label>
+                </div>
+                <div class="modern-ams-actions"><button type="button" class="btn modern-ams-load" id="modernAmsLoad"><svg class="ico"><use href="#i-play"></use></svg>进料</button><button type="button" class="btn modern-ams-unload" id="modernAmsUnload"><svg class="ico"><use href="#i-upload"></use></svg>退料</button><span id="modernAmsStatus">—</span></div>
+                <p class="fine-print"><svg class="ico"><use href="#i-info"></use></svg>进料会加热喷嘴并可能自动换刀；退料只针对当前供料槽位。AMS 3H 无回卷机构，退料后可能需手动抽出余丝。打印、暂停或准备期间供料动作自动锁定。</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ══════════════ 直播输出 ══════════════ -->
+      <section class="view" id="view-live" data-view="live" aria-label="直播输出">
+        <div class="live-layout">
+          <div class="live-main-col">
+            <article class="surface live-output-card">
+              <div class="live-card-head"><div><span class="eyebrow">BROADCAST OUTPUT</span><h2>把打印舱画面交给直播软件</h2><p>NAS 直接输出标准 H.264 / HLS。无需在 Windows 上常驻 Bambu Studio，也不依赖云端直播服务。</p></div><span class="onair-badge" id="hlsBadge"><i></i><span>OFF AIR</span></span></div>
+              <div class="signal-flow" aria-hidden="true"><div class="flow-node"><span class="flow-ico"><svg class="ico"><use href="#i-camera"></use></svg></span><div><small>输入</small><strong>打印舱相机</strong><span id="flowInput">RTSPS · H3C</span></div></div><div class="flow-link"><i></i><svg class="ico"><use href="#i-arrow"></use></svg></div><div class="flow-node accent"><span class="flow-ico"><svg class="ico"><use href="#i-cpu"></use></svg></span><div><small>NAS 编码</small><strong>H.264 直播流</strong><span>HLS / MPEG-TS</span></div></div><div class="flow-link"><i></i><svg class="ico"><use href="#i-arrow"></use></svg></div><div class="flow-node"><span class="flow-ico"><svg class="ico"><use href="#i-monitor"></use></svg></span><div><small>接收端</small><strong>OBS / VLC</strong><span>虚拟摄像机 · 直播软件</span></div></div></div>
+              <div class="hls-action-row"><div class="hls-status-block"><span class="status-dot-large" id="hlsDot"></span><div><strong id="hlsStateTitle">直播输出未开启</strong><p id="hlsStateText">按需启动，不直播时不会额外占用转码资源。</p></div></div><button class="btn btn-broadcast" id="btnHlsToggle"><svg class="ico"><use href="#i-broadcast"></use></svg><span>开启 HLS 直播输出</span></button></div>
+              <div class="url-list">
+                <div class="url-row"><div class="url-label"><span class="proto">HLS</span><div><strong>OBS 媒体源 / VLC / 支持 HLS 的直播软件</strong><small>拉流地址 · 适用于官方教程里的 OBS 环节</small></div></div><div class="url-copy"><code id="hlsUrl">—</code><button class="copy-btn" data-copy-target="hlsUrl" title="复制 HLS 地址" aria-label="复制 HLS 地址"><svg class="ico"><use href="#i-copy"></use></svg></button></div></div>
+                <div class="url-row"><div class="url-label"><span class="proto mjpeg">MJPEG</span><div><strong>原始实时画面 · 浏览器 / VLC / 监控大屏</strong><small>低延迟多路分发，可直接嵌入网页或 NVR</small></div></div><div class="url-copy"><code id="mjpegUrl">—</code><button class="copy-btn" data-copy-target="mjpegUrl" title="复制 MJPEG 地址" aria-label="复制 MJPEG 地址"><svg class="ico"><use href="#i-copy"></use></svg></button></div></div>
+              </div>
+              <div class="live-metrics"><div><small>编码器</small><strong id="hlsEncoder">H.264 · HLS</strong></div><div><small>已送入帧</small><strong id="hlsFrames">0</strong></div><div><small>播放列表</small><strong id="hlsPlaylist">等待开启</strong></div><div><small>输出码率 <span>目标</span></small><strong id="hlsBitrate">2.5 Mbps</strong></div></div>
+            </article>
+
+            <article class="surface push-card">
+              <div class="push-head"><div><span class="eyebrow">DIRECT RELAY · 进阶</span><h2>直接转发到 RTMP / RTMPS / SRT 推流地址</h2><p>如果目的地提供推流地址，可由 NAS 直接转封装转发。目标地址只保存在内存，不写入配置或日志，页面仅显示脱敏结果。</p></div><span class="optional-tag">可选</span></div>
+              <div class="push-form"><label class="push-input-wrap"><svg class="ico"><use href="#i-link"></use></svg><input id="pushUrlInput" type="password" placeholder="rtmp://server/app/stream-key 或 srt://host:port?…" autocomplete="off" spellcheck="false" aria-label="推流目标地址"></label><button class="btn btn-soft" id="btnPushStart"><svg class="ico"><use href="#i-upload"></use></svg>开始转发</button><button class="btn btn-ghost hidden" id="btnPushStop"><svg class="ico"><use href="#i-stop"></use></svg>停止</button></div>
+              <div class="push-status" id="pushStatus"><i></i><span>未配置推流目标</span></div>
+            </article>
+          </div>
+
+          <aside class="surface guide-card">
+            <div class="guide-head"><span class="eyebrow">OFFICIAL → LOCAL</span><h2>从官方虚拟摄像头到 NAS 直播</h2><p>拓竹官方教程用 Windows 上的 Bambu Studio 产生本地视频流，再经 OBS 虚拟摄像机送入哔哩哔哩直播姬等软件。本软件把第一步搬到了 NAS。</p></div>
+            <div class="guide-diff"><div class="diff-row"><span>官方桌面路径</span><p>Bambu Studio「直播」→ <code>cameratools/ffmpeg.sdp</code> → OBS 媒体源（RTP/UDP）→ OBS Virtual Camera → 直播软件</p></div><div class="diff-row ours"><span>NAS 路径</span><p>Bambu Deck「开启 HLS」→ 复制上方 HLS 地址 → OBS 媒体源（HTTP）→ OBS Virtual Camera → 直播软件</p></div></div>
+            <ol class="guide-steps">
+              <li><span>01</span><div><strong>在 NAS 上开启直播输出</strong><p>点击「开启 HLS 直播输出」，等待状态变为「正在直播」。画面来自打印机局域网相机。</p></div></li>
+              <li><span>02</span><div><strong>OBS 添加「媒体源」</strong><p>取消勾选「本地文件」，在「输入」粘贴上方 HLS 地址；网络不稳定时可勾选「重新连接媒体源」。</p></div></li>
+              <li><span>03</span><div><strong>启动 OBS 虚拟摄像机</strong><p>OBS 菜单「工具 / 控件 → 虚拟摄像机 → 启动」。第一次使用需按提示安装 OBS Virtual Camera。</p></div></li>
+              <li><span>04</span><div><strong>在直播软件选择虚拟摄像头</strong><p>以哔哩哔哩直播姬为例：直播素材 → 第三方推流 → 一键添加虚拟摄像机 → 选择 <code>OBS Virtual Camera</code>，然后开播。</p></div></li>
+            </ol>
+            <div class="guide-note"><svg class="ico"><use href="#i-info"></use></svg><p>官方方案依赖桌面版 Studio，适用于除 P1、A1、A2L 外的机型；H3C 的机型配置已启用 <code>virtual_camera</code>。本软件方案不要求 Studio 在线，但同一台打印机相机同时只接受一路拉流：若 Studio / 手机 App 正占用相机，请先关闭其实时画面。</p></div>
+            <a class="official-link" href="https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera" target="_blank" rel="noopener noreferrer"><span><small>拓竹官方 Wiki</small><strong>Bambu Lab 打印机的直播功能</strong></span><svg class="ico"><use href="#i-external"></use></svg></a>
+            <div class="more-link"><a href="/tutorial" target="_blank" rel="noopener">打开完整图文部署与直播教程</a><span>·</span><a href="/api/docs" target="_blank" rel="noopener">API 参考</a></div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- ══════════════ 接入打印机 ══════════════ -->
+<dialog class="modal" id="addDialog" aria-labelledby="addTitle">
+  <form method="dialog" class="modal-card add-card" id="addForm">
+    <div class="modal-head"><div><span class="eyebrow">LOCAL ONBOARDING</span><h2 id="addTitle">接入局域网打印机</h2><p>只需局域网访问码，不登录拓竹账号。</p></div><button type="button" class="icon-btn" id="btnCloseAdd" aria-label="关闭"><svg class="ico"><use href="#i-close"></use></svg></button></div>
+    <div class="modal-tabs" role="tablist"><button type="button" class="modal-tab is-active" data-add-tab="scan" role="tab">① 扫描发现</button><button type="button" class="modal-tab" data-add-tab="manual" role="tab">② 手动填写</button></div>
+    <section class="add-pane" id="addPaneScan">
+      <div class="scan-hero"><div class="scan-radar"><i></i><i></i><span><svg class="ico"><use href="#i-wifi"></use></svg></span></div><div><h3>发现同一局域网里的打印机</h3><p>SSDP 组播扫描；在 Docker bridge 网络下若列表为空，请切到手动填写 IP，或按教程设置 <code>BAMBU_SCAN_NETS</code>。</p></div></div>
+      <button type="button" class="btn btn-primary btn-wide" id="btnScanNow"><svg class="ico"><use href="#i-search"></use></svg><span>开始扫描局域网</span></button>
+      <div class="scan-results" id="scanResults"><div class="scan-placeholder">尚未扫描 · 扫描只读取设备公告，不会修改打印机。</div></div>
+    </section>
+    <section class="add-pane hidden" id="addPaneManual">
+      <div class="form-grid">
+        <label class="field"><span>设备名称 <em>可选</em></span><input id="fieldName" type="text" maxlength="48" placeholder="例如：Aurora 工作台" autocomplete="off"></label>
+        <label class="field"><span>局域网 IP 地址</span><input id="fieldIp" type="text" maxlength="15" placeholder="192.168.31.170" inputmode="decimal" autocomplete="off" spellcheck="false" required></label>
+        <label class="field"><span>打印机序列号</span><input id="fieldSerial" type="text" maxlength="32" placeholder="例如 32XC9B06B6B0700699" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label>
+        <label class="field"><span>局域网访问码</span><input id="fieldCode" type="password" maxlength="64" placeholder="在打印机屏幕查看" autocomplete="new-password" spellcheck="false" required></label>
+      </div>
+      <div class="onboard-steps"><div><span>1</span>打印机屏幕进入 <b>设置 → 仅局域网</b></div><div><span>2</span>查看并记下 <b>访问码</b>，确认 NAS 与打印机在同一网段</div><div><span>3</span>H3C 若要看实时画面，请同时开启 <b>局域网模式实况</b></div></div>
+      <p class="form-error hidden" id="addError" role="alert"></p>
+      <p class="fine-print"><svg class="ico"><use href="#i-shield"></use></svg>访问码仅保存在 NAS 的配置文件中（权限 0600），浏览器不会回显已保存的访问码，也不会发送到任何云端。</p>
+      <div class="modal-actions"><button type="button" class="btn btn-ghost" id="btnAddCancel">取消</button><button type="submit" class="btn btn-primary" id="btnAddSubmit"><svg class="ico"><use href="#i-link"></use></svg><span>连接并保存</span></button></div>
+    </section>
+  </form>
+</dialog>
+
+<!-- ══════════════ 设置 ══════════════ -->
+<dialog class="modal" id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="modal-card settings-card">
+    <div class="modal-head"><div><span class="eyebrow">PREFERENCES</span><h2 id="settingsTitle">设置</h2><p>所有设置与设备绑定仅保存在本机 / NAS。</p></div><button type="button" class="icon-btn" id="btnCloseSettings" aria-label="关闭"><svg class="ico"><use href="#i-close"></use></svg></button></div>
+    <section class="settings-section"><h3>功能开关</h3><div class="pref-row"><div><strong>实时相机画面</strong><span>按需拉取局域网 RTSPS 相机；关闭后同时停止 HLS / 转发，释放相机与 NAS 资源。</span></div><button class="toggle-switch small" id="prefCamera" role="switch" aria-checked="true" aria-label="启用相机"><i></i></button></div><div class="pref-row"><div><strong>允许向打印机发送控制</strong><span>仅任务、速度、温度、手动风速和舱内照明。关闭后变为纯只读监控台。</span></div><button class="toggle-switch small" id="prefControl" role="switch" aria-checked="true" aria-label="允许控制"><i></i></button></div></section>
+    <section class="settings-section"><h3>当前打印舱</h3><div class="settings-device" id="settingsDevice"><span class="settings-avatar"><svg class="ico"><use href="#i-printer"></use></svg></span><div><strong id="settingsDeviceName">—</strong><span id="settingsDeviceMeta">—</span></div><span class="lan-pill"><svg class="ico"><use href="#i-shield"></use></svg>LAN</span></div><div class="settings-device-actions"><button type="button" class="btn btn-ghost btn-small" id="btnRefreshFromSettings"><svg class="ico"><use href="#i-refresh"></use></svg>请求全量快照</button><button type="button" class="btn btn-ghost btn-small btn-danger-text" id="btnRemoveDevice"><svg class="ico"><use href="#i-trash"></use></svg>移除这台打印机</button></div></section>
+    <section class="settings-section about-section"><h3>关于 Bambu Deck</h3><div class="about-grid"><div><small>版本</small><strong>v<span id="settingsVersion">3.12.1</span></strong></div><div><small>运行模式</small><strong>仅局域网 · 免账号</strong></div><div><small>遥测通道</small><strong>MQTT / TLS 8883</strong></div><div><small>视频输出</small><strong>MJPEG · HLS · RTMP/SRT</strong></div></div><p class="fine-print"><svg class="ico"><use href="#i-shield"></use></svg>没有云登录、验证码、Token 或云端兜底通道。访问码等凭据不会通过状态 API 返回。</p></section>
+  </div>
+</dialog>
+
+<!-- ══════════════ 确认框 ══════════════ -->
+<dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle">
+  <div class="modal-card confirm-card"><span class="confirm-ico" id="confirmIcon"><svg class="ico"><use href="#i-info"></use></svg></span><h2 id="confirmTitle">确认操作？</h2><p id="confirmMessage"></p><div class="modal-actions"><button type="button" class="btn btn-ghost" id="confirmCancel">取消</button><button type="button" class="btn btn-danger" id="confirmOk">确认</button></div></div>
+</dialog>
+
+<div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+<script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+BambuMonitor.exe
+bambu-monitor-nas.zip
+build/
+tests/
+__pycache__/
+*.pyc
+**/__pycache__/
+config.json
+config/config.json
+bambu-monitor.log*
+*.md
+*.zip
+.git/
+.workbuddy/
+.DS_Store

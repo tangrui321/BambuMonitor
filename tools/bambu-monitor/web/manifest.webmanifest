@@ -1,0 +1,20 @@
+{
+  "name": "Bambu Deck · 局域网打印舱",
+  "short_name": "Bambu Deck",
+  "description": "仅局域网的拓竹实时监控、温控与直播输出台",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
