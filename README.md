@@ -11,6 +11,14 @@
 
 > 隐私说明：本仓库及 GitHub Releases 仅收录**无凭据**版本；本机 `config.json`（含打印机序列号与局域网访问码）、`归档/` 中标注「本机已配置」「完整部署包」的私有包均不上传。
 
+## 实机截图（已脱敏）
+
+以下截图来自本机 H3C 实机运行，已移除真实设备名、局域网 IP 与序列号（替换为 `3DP-32X-***`、`192.168.x.x`、`DEMO_SERIAL`）：
+
+| 总览 | 控制中心 | 直播输出 |
+| --- | --- | --- |
+| ![总览](tools/bambu-monitor/web/screenshots/real-overview.png) | ![控制中心](tools/bambu-monitor/web/screenshots/real-control-center.png) | ![直播输出](tools/bambu-monitor/web/screenshots/real-broadcast.png) |
+
 ## 基于哪些项目开发 / 致谢
 
 本项目是独立第三方局域网 Web 控制台，**主要参考以下两个开源项目**：
