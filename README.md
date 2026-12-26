@@ -1,6 +1,6 @@
 # BambuMonitor（Bambu Deck · 纯局域网 H3C 打印舱监控台）
 
-本仓库包含 **BambuMonitor v3.12.1** 的源代码、使用文档与历史发行版本说明。
+本仓库包含 **BambuMonitor v3.12.2** 的源代码、使用文档与历史发行版本说明。
 
 - 源码与运行说明：[tools/bambu-monitor/README.md](tools/bambu-monitor/README.md)
 - Windows 发行版说明：[tools/bambu-monitor/README-WINDOWS.md](tools/bambu-monitor/README-WINDOWS.md)

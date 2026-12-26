@@ -1,6 +1,6 @@
 # 从官方虚拟摄像头到 NAS 直播 · 图文接入教程
 
-> 适用：Bambu Deck v3.12.1。官方资料：[Bambu Lab Wiki · Bambu Lab 打印机的直播功能](https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera)。本篇先说明官方桌面路径，再给出在 NAS 上**不依赖 Bambu Studio 常驻**的等价实现。应用内打开 `http://NAS-IP:8770/tutorial` 可看同款速查版。
+> 适用：Bambu Deck v3.12.2。官方资料：[Bambu Lab Wiki · Bambu Lab 打印机的直播功能](https://wiki.bambulab.com/zh/software/bambu-studio/virtual-camera)。本篇先说明官方桌面路径，再给出在 NAS 上**不依赖 Bambu Studio 常驻**的等价实现。应用内打开 `http://NAS-IP:8770/tutorial` 可看同款速查版。
 
 ![Bambu Deck 直播输出页（离线演示）](web/screenshots/live.png)
 

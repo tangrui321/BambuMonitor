@@ -9,7 +9,7 @@ services:
         BASE_IMAGE: ${BAMBU_BASE_IMAGE:-docker.m.daocloud.io/library/python:3.13-slim-bookworm}
         APT_MIRROR: https://mirrors.aliyun.com/debian
         APT_SECURITY_MIRROR: https://mirrors.aliyun.com/debian-security
-    image: bambu-monitor:3.12.1
+    image: bambu-monitor:3.12.2
     container_name: bambu-monitor
     # 本地构建，绝不去 registry 拉取 bambu-monitor 应用镜像
     pull_policy: build

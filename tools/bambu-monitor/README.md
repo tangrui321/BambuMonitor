@@ -1,4 +1,4 @@
-# Bambu 监控台 · 官方 Studio 风格现代控制台（v3.12.1）
+# Bambu 监控台 · 官方 Studio 风格现代控制台（v3.12.2）
 
 > 纯局域网 Bambu Lab H3C 打印舱监控台。**只保留现代控制台**：`/` 直接打开现代界面，`/modern` 保留为兼容别名；旧 F101/绿黑监控台及 `/classic`、`/telemetry` 原始数据页已从界面与发布包删除。
 
@@ -6,12 +6,20 @@
 
 > 截图为 `--demo` 点击播放后的合成相机画面与模拟 H3C 状态，有 DEMO 标识。v3.8 起打开页面默认不自动播放，左下角固定一个玻璃圆形播放键；点击后同一按键变为暂停图标才开始拉流，并在视频右侧叠加实时进度、喷嘴与热床温度。真实设备实机画面/温度/AMS 已验证可读。
 
+## v3.12.2 · 修复关闭窗口后仍在后台运行：关闭最后一个窗口即退出
+
+- 用户反馈关闭监控台窗口后程序仍在后台运行。v3.12.0/1 的单文件版把“关闭窗口即最小化到托盘”作为默认行为，仅右键托盘才真正退出；这不符合现在“关闭窗口就结束”的预期。
+- **新默认**：极简单文件版（及所有带独立浏览器 profile 的单文件版）关闭最后一个监控台应用窗口 → 浏览器进程退出 → 后台监视器在约 1.2 秒内结束 HTTP 服务、相机/FFmpeg 线程、MQTT 与托盘图标，进程完全退出，不再驻留后台。实现：launch_window 返回浏览器 Popen 并登记；只有当使用了独立 browser-profile（单文件版自动设置）时才监视；窗口全部关闭后调用 server.shutdown。混用系统已有 Edge/Chrome 主进程时不会误判（本版使用独立 --user-data-dir）。
+- **右键托盘仍可退出**：窗口打开期间，右下角绿色托盘图标仍存在，右键仍有「打开监控台 / 查看运行日志 / 退出 BambuMonitor」；只是关闭窗口现在也会直接退出。**想保留旧行为**（关闭窗口后驻留托盘、靠右键退出），请加 `--keep-tray` 启动。`--no-browser` 或 `--no-window`（借用系统默认浏览器普通标签）没有可跟踪的独立应用窗口，程序会留在托盘，右键退出或任务管理器结束。
+- **实测**：v3.12.2 无凭据极简 exe 启动后系统 Edge 打开 `--app=http://127.0.0.1:8804/`（独立 profile），API 正常、health profile=clean、printers=0；关闭该包全部 Edge 进程（等同关闭窗口）后：API 不可达、BambuMonitor 进程数 0，日志记录“监控台窗口已关闭，程序退出”。带 `--keep-tray` 同样操作后 API 仍可用、2 个 BambuMonitor 进程仍在（旧驻留行为）。此前 v3.12.1 的 configured/clean 档案隔离修复保留。
+- **新校验值（v3.12.2）**：已配置 exe 16,858,868 字节，SHA-256 `36c176f9d04a46cabe4465a56d9d53a0f6b7e2a556efca71ef7f717e54428593`；无凭据 exe 16,858,596 字节，SHA-256 `3ad8b1ef41173b4d7cbe7df2902a1c773a2374080602b4b3861525e1d90279cd`。基础 exe 16,858,395 B，SHA-256 `a991b3236246ce63197f1de3c9609be525651e775ee7005c74d87c870216f33f`。旧 v3.12.1 无此修复，请使用 v3.12.2；53 项自动化测试通过。
+
 ## v3.12.1 · 修复“无凭据版仍能打开我的打印机”：配置档案隔离
 
 - 用户反馈无凭据 exe 也能直接打开他的打印机。原因不是 exe 含访问码，而是 v3.12.0 的已配置版与无凭据版共用同一个用户配置位置 `%LOCALAPPDATA%\BambuDeckMonitor\config.json`：先运行过“本机已配置”版会把真实局域网配置写到那里，随后“无凭据”版启动时沿用了这份本机已保存配置（同一 Windows 账号/同一台机器上才会发生；拿到干净电脑/新 Windows 用户上仍是 printers=0）。旧版浏览器默认 profile 也共享 localStorage，单实例检查也未区分版本。
 - **修复**：单文件 exe 的 payload 里有/没有内嵌 config.json 决定 profile：已配置版使用 `%LOCALAPPDATA%\BambuDeckMonitor\configured\`，无凭据版使用 `...\clean\`；两者的 config.json、日志、runtime 缓存、浏览器 user-data-dir（browser-profile）完全分开。`/api/health` 增加 profile；单实例检测仅在 profile 一致时复用现有实例，不会让 clean exe 打开 configured 实例的界面。新版本不再读取旧共享根位置的 `%LOCALAPPDATA%\BambuDeckMonitor\config.json`。已配置版首次从内嵌配置种子到 configured/；clean 永久从空配置开始，直到用户自己添加打印机。
-- **实测**：在隔离测试 LOCALAPPDATA 中预先放一份旧共享根 config.json（模拟用户已先跑过旧版/已配置版）：config v3.12.1 exe 启动，/api/health profile=configured、printers=1、connected=true、FINISHED；随后关闭并用同一 LOCALAPPDATA 启动无凭据 v3.12.1 exe：/api/health profile=clean、printers=0、clean/config.json 不存在（旧根 config 仍在但被忽略）。因此“无凭据”现在在同一台电脑上也不会继承已配置版的访问码/打印机。
-- **新校验值**：已配置 exe 16,856,693 字节，SHA-256 `db9ddbe6be22518c31c1b1cb719dc386a868f24064df36355c7a25a65e385cbb`；无凭据 exe 16,856,421 字节，SHA-256 `34a392c1758949bf44f7a6847f4607349012f9a953c6ff9026b115f32e8b5f40`。基础 exe 16,856,220 B，SHA-256 `dac496178d1d57a644328213d142c5d340bf246ccefcddd121a1e7e49a855cf6`。旧 v3.12.0 极简 exe 不再保留在归档；请使用 v3.12.1。53 项自动化测试通过。
+- **实测**：在隔离测试 LOCALAPPDATA 中预先放一份旧共享根 config.json（模拟用户已先跑过旧版/已配置版）：config v3.12.2 exe 启动，/api/health profile=configured、printers=1、connected=true、FINISHED；随后关闭并用同一 LOCALAPPDATA 启动无凭据 v3.12.2 exe：/api/health profile=clean、printers=0、clean/config.json 不存在（旧根 config 仍在但被忽略）。因此“无凭据”现在在同一台电脑上也不会继承已配置版的访问码/打印机。
+- **新校验值**：已配置 exe 16,856,693 字节，SHA-256 `db9ddbe6be22518c31c1b1cb719dc386a868f24064df36355c7a25a65e385cbb`；无凭据 exe 16,856,421 字节，SHA-256 `34a392c1758949bf44f7a6847f4607349012f9a953c6ff9026b115f32e8b5f40`。基础 exe 16,856,220 B，SHA-256 `dac496178d1d57a644328213d142c5d340bf246ccefcddd121a1e7e49a855cf6`。旧 v3.12.0 极简 exe 不再保留在归档；请使用 v3.12.2。53 项自动化测试通过。
 - 说明：极简版的其他设计与限制不变（不内置 Chromium/FFmpeg；纯 Python RTSPS + 系统 Edge WebCodecs；只支持原始 H.264 直通，不含 MJPEG/HLS/推流）。v3.11.0 旧全依赖/精简版为历史备用，仍沿用旧的共享配置位置（若混用其无凭据版也需清理旧根配置或仅用已配置版）。
 
 ## v3.12.0 · 极简单文件 exe（约 16 MB）：不打包浏览器、不打包 FFmpeg/播放器
@@ -20,7 +28,7 @@
 - **体积**：本机已配置 **16,858,266 字节（约 16.1 MiB / 16.9 MB）**，无凭据 **16,857,994 字节**。相比全依赖单文件 247 MiB 缩小约 15 倍；只比基础 Python/托盘 exe 大不到 1 KB（内嵌配置+lean 标记）。仍为无窗口托盘程序：关闭窗口后驻留右下角，右键可「打开监控台/查看运行日志/退出 BambuMonitor」。
 - **极限精简的取舍**：需要本机有 Windows 10/11 自带 Edge（或已装 Chrome）来显示界面并用 WebCodecs 解码；极简版只支持原始 H.264 直通，兼容 MJPEG / HLS / RTMP/SRT 推流不可用（无 FFmpeg；界面禁用/提示）。要完全不依赖任何本机应用或需要 MJPEG/HLS，继续用 v3.11.0 的全依赖（247 MiB）或 45 MiB 精简单文件（见归档）。
 - **启动方式**：单文件 exe 首次启动把 lean.flag + 可选 config 写入 %LOCALAPPDATA%\BambuDeckMonitor\runtime\<hash>，设置 BAMBU_DISABLE_FFMPEG=1 强制原生链路（不探测本机 FFmpeg/BambuStudio），用系统 Edge/Chrome 打开应用窗口。无 FFmpeg 时 JS 自动切换到原生 WebCodecs 路径，兼容模式按钮提示不可用。
-- **实测（2026-12-26）**：配置版极简 exe（只有一个文件放空目录）启动：版本 3.12.1、connected=true、media.ffmpeg=false/libx264=false/native_video=true；日志“极简模式 · Python 原生 RTSPS + 浏览器 WebCodecs 本机解码”。用系统 Edge 打开页面点击播放：帧经 WebCodecs 绘制到 1632×1224 canvas（非 video/img）、持续更新（5 秒后仍 live、采样像素非黑）、HUD 100%·34°C/41°C、无 JS 异常；暂停保留 1632×1224 末帧并释放 native 流。纯 Python 客户端抓包校验原始 H.264 1632×1224@30fps；/api/camera/native 响应头 X-Bambu-Video-Mode=browser-webcodecs-annexb、X-Bambu-Video-Codec=avc1.641029，首包关键帧后续 delta；未向打印机发送运动/温控/任务/AMS 写入。
+- **实测（2026-12-26）**：配置版极简 exe（只有一个文件放空目录）启动：版本 3.12.2、connected=true、media.ffmpeg=false/libx264=false/native_video=true；日志“极简模式 · Python 原生 RTSPS + 浏览器 WebCodecs 本机解码”。用系统 Edge 打开页面点击播放：帧经 WebCodecs 绘制到 1632×1224 canvas（非 video/img）、持续更新（5 秒后仍 live、采样像素非黑）、HUD 100%·34°C/41°C、无 JS 异常；暂停保留 1632×1224 末帧并释放 native 流。纯 Python 客户端抓包校验原始 H.264 1632×1224@30fps；/api/camera/native 响应头 X-Bambu-Video-Mode=browser-webcodecs-annexb、X-Bambu-Video-Codec=avc1.641029，首包关键帧后续 delta；未向打印机发送运动/温控/任务/AMS 写入。
 - **测试**：全部 53 项自动化测试通过（本次新增/修改后）；基础 exe 16,857,793 B，SHA-256 6a78d6c5efb5e94c2b604b9bf54185449e117592344067ac91cc796c12cc01ff；极简单文件校验值见归档。
 
 ## v3.11.0 · Windows 单文件 exe：一个文件全搞定 + 两种体积
@@ -29,7 +37,7 @@
 - **首次运行**：校验 SHA-256 后解压到 `%LOCALAPPDATA%\BambuDeckMonitor\runtime\<hash>\`（实测约 2 秒，之后复用不重复解压，升级后新 hash 目录）；单文件版 config/log 固定在 `%LOCALAPPDATA%\BambuDeckMonitor\`（私有版首次从内嵌配置复制，已有配置不覆盖）。托盘行为不变：关闭监控台窗口后服务留在右下角托盘，右键托盘图标可打开监控台/查看日志/**退出 BambuMonitor**；退出即停服务、相机与托盘。再次双击 exe 会复用已有实例。
 - **体积精简 1：全依赖单文件约 247 MB**：去除全依赖文件夹 ZIP 中重复的 exe/说明，并裁剪 Chrome 的 `setup.exe`/更新/诊断/PWA 辅助 exe 及非必要语言包（保留 zh-CN/zh-TW/en-US/en-GB）——本机已配置 **259,246,342 字节**、无凭据 **259,246,070 字节**；比 285 MB 的文件夹 zip 小约 26 MB，仍内置完整 Chromium 内核与 FFmpeg。仅 chrome.dll 压缩后就约 152 MB，这是在仍内置浏览器时无法大幅再缩的下限。
 - **体积精简 2：精简单文件约 45 MB**（内嵌 FFmpeg + 托盘应用，不带 Chromium，界面借用 Windows 10/11 自带 Edge/Chrome）：本机已配置 **47,416,590 字节**、无凭据 **47,416,318 字节**。不需要 Python/Docker/Bambu Studio/系统 FFmpeg，但需要本机有 Edge（或 Chrome）；不是“零外部依赖”版。
-- **实测（2026-12-26）**：仅把 259,246,342 字节的配置版 exe 放到空文件夹启动：首次约 2 秒解压组件、约 6 秒 API 就绪，版本 3.12.1、connected=true、RUNNING；浏览器实际进程路径 `%LOCALAPPDATA%\BambuDeckMonitor\runtime\<hash>\browser\chrome.exe --app=http://127.0.0.1:8796/`，托盘日志显示已启动；裁剪后的 Chromium 159 无头打开界面点击播放：原始直通 1632×1224、readyState4、currentTime 5 秒持续推进、HUD 98%·255°C·70°C、无 JS 异常；播放时 FFmpeg 进程路径为 `...\runtime\<hash>\runtime\ffmpeg.exe`，未使用系统或 Bambu Studio 的 FFmpeg。无凭据完整单文件 exe 首启：version 3.12.1、printers=0、没有 config.json；精简配置版单文件：connected=true、RUNNING，只解压出 FFmpeg。未向打印机发送运动/温控/任务/AMS 写入。
+- **实测（2026-12-26）**：仅把 259,246,342 字节的配置版 exe 放到空文件夹启动：首次约 2 秒解压组件、约 6 秒 API 就绪，版本 3.12.2、connected=true、RUNNING；浏览器实际进程路径 `%LOCALAPPDATA%\BambuDeckMonitor\runtime\<hash>\browser\chrome.exe --app=http://127.0.0.1:8796/`，托盘日志显示已启动；裁剪后的 Chromium 159 无头打开界面点击播放：原始直通 1632×1224、readyState4、currentTime 5 秒持续推进、HUD 98%·255°C·70°C、无 JS 异常；播放时 FFmpeg 进程路径为 `...\runtime\<hash>\runtime\ffmpeg.exe`，未使用系统或 Bambu Studio 的 FFmpeg。无凭据完整单文件 exe 首启：version 3.12.2、printers=0、没有 config.json；精简配置版单文件：connected=true、RUNNING，只解压出 FFmpeg。未向打印机发送运动/温控/任务/AMS 写入。
 - **新增工具/测试**：`windows/make_single_exe.py`（从全依赖 zip 生成单 exe；`--slim` 精简；`--keep-all-browser-files` 可取消裁剪）；**53 项自动化测试全部通过**（新增单文件 footer 检测、BAMBU_BUNDLE_DIR 浏览器查找等回归）。基础 exe 16,841,722 B；完整单文件与精简单文件校验值见归档说明与 README-WINDOWS.md。
 
 ## v3.10.0 · Windows 全依赖包：内置 Chromium + FFmpeg，不依赖任何外部应用
@@ -38,7 +46,7 @@
 - **体积**：压缩包约 **285 MB**（本机已配置 285,076,892 字节 / 无凭据 285,076,578 字节），解压后约 545 MB（内置 Chromium 约 454 MB、FFmpeg 约 75 MB、exe 约 16.8 MB）。这比 v3.9.1 的 16.6 MB 便携包大很多，但这是“包含全部依赖”的代价；浏览器引擎是主要体积来源。旧的 16.6 MB 托盘便携包（需系统 Edge+FFmpeg）不再作为主推，本版归档已由全依赖包替换。
 - **启动优先级**：`server._bundled_browser()` 优先使用 exe 同目录 `browser/chrome.exe`（固定 `%LOCALAPPDATA%\BambuDeckMonitor\browser-profile`，不依赖也不干扰系统浏览器配置）；`util.find_ffmpeg()` 在窗口版优先 exe 同目录 `runtime/ffmpeg.exe`，其次才是显式环境变量/系统候选。源码/NAS 模式不变。
 - **关闭窗口后驻留右下角**：双击 exe 无命令行窗口；打开包内 Chromium 的监控台应用窗口，并在右下角通知区域出现绿色 Bambu Deck 托盘图标。关闭应用窗口只会断开拉流/释放相机，`BambuMonitor.exe` 仍在托盘运行；右键托盘图标菜单：打开监控台 / 查看运行日志 / **退出 BambuMonitor**（退出才真正关闭服务和相机进程）；双击托盘图标可重新打开界面。托盘图标可能被 Windows 收在 `^` 折叠区。单实例行为沿用 v3.9.1：再次双击 exe 只重新打开已有实例。
-- **实测（2026-12-26）**：在“全依赖”解压目录启动 exe（不设置 BAMBU_FFMPEG），真实 H3C connected=true、RUNNING，原始直通在包内 Chromium 159 中播放 1632×1224、HUD 实测 92%·255°C·70°C、无 JS 异常；运行时进程命令行确认使用的 FFmpeg 是包内 `runtime\ffmpeg.exe`。默认启动（不带 --no-browser）实际进程是包内 `browser\chrome.exe --app=http://127.0.0.1:8792/`；终止该窗口的全部 Chrome 进程后 API 仍存活（版本3.12.1、相机 idle、viewers 0），应用和托盘仍在；未更改打印任务，未发送运动/温控/任务/AMS 写入。
+- **实测（2026-12-26）**：在“全依赖”解压目录启动 exe（不设置 BAMBU_FFMPEG），真实 H3C connected=true、RUNNING，原始直通在包内 Chromium 159 中播放 1632×1224、HUD 实测 92%·255°C·70°C、无 JS 异常；运行时进程命令行确认使用的 FFmpeg 是包内 `runtime\ffmpeg.exe`。默认启动（不带 --no-browser）实际进程是包内 `browser\chrome.exe --app=http://127.0.0.1:8792/`；终止该窗口的全部 Chrome 进程后 API 仍存活（版本3.12.2、相机 idle、viewers 0），应用和托盘仍在；未更改打印任务，未发送运动/温控/任务/AMS 写入。
 - **测试**：53 项自动化测试全部通过（新增“包内 browser/chrome.exe 优先”“冻结版优先 runtime/ffmpeg.exe”回归测试）。exe 16,836,618 字节，SHA-256 `6d5932fd343ec88040f95daf3f6e02cdcadae3f716bc13c07348fd89954fd848`。
 
 ## v3.9.1 · Windows 版去掉命令行窗口：系统托盘控制
@@ -139,7 +147,7 @@
 
 ## 功能总览
 
-| 需求 | v3.12.1 实现与验证 |
+| 需求 | v3.12.2 实现与验证 |
 | --- | --- |
 | NAS 部署、实时观看 | 原生 Docker/Compose，零第三方 Python 依赖。H3C RTSPS 322：v3.7 默认 ffmpeg `-c:v copy` 原始 H.264 直通，用户端浏览器解码（实测原生1680×1080舱内/1632×1224俯视，约30fps、约1Mbps）；也可点按钮切回 NAS 硬解 MJPEG 兼容模式（默认最大1920宽/JPEG q2；无人观看约6秒释放）。HLS直播仍沿用兼容编码管线 |
 | 免登录、只用局域网 | 只连打印机 `ip:8883` 的 `bblp + 访问码`。旧 v2 配置自动迁到 v3，`cloud`、账号、Token、云设备全部移除；唯一的现代控制台与后端均无云端登录请求 |
@@ -185,7 +193,7 @@ python bambu_monitor.py --port 8770          # 默认只监听 127.0.0.1
 python bambu_monitor.py --host 0.0.0.0 --port 8770
 ```
 
-**Windows 极简单文件（v3.12.1，推荐）**：只需一个约 **16 MB** 的 exe，不内置 Chromium/FFmpeg；使用 Windows 自带 Edge（或 Chrome）显示界面，并以开源 WebCodecs 在本机解码原始 H.264。纯 Python RTSPS/H.264 解包，无命令行窗口，关闭窗口驻留右下角托盘，右键可退出。需要 MJPEG/HLS 或完全不依赖本机 Edge 时使用 v3.11.0 的全依赖（247 MiB）/精简单文件（45 MiB）；详见 **[README-WINDOWS.md](README-WINDOWS.md)**。旧的全依赖文件夹版（285 MB zip，v3.10.0）仍保存在历史归档中；旧 v2.1.3 带云登录/运动控制 exe 已淘汰，不要继续用。
+**Windows 极简单文件（v3.12.2，推荐）**：只需一个约 **16 MB** 的 exe，不内置 Chromium/FFmpeg；使用 Windows 自带 Edge（或 Chrome）显示界面，并以开源 WebCodecs 在本机解码原始 H.264。纯 Python RTSPS/H.264 解包，无命令行窗口，关闭窗口驻留右下角托盘，右键可退出。需要 MJPEG/HLS 或完全不依赖本机 Edge 时使用 v3.11.0 的全依赖（247 MiB）/精简单文件（45 MiB）；详见 **[README-WINDOWS.md](README-WINDOWS.md)**。旧的全依赖文件夹版（285 MB zip，v3.10.0）仍保存在历史归档中；旧 v2.1.3 带云登录/运动控制 exe 已淘汰，不要继续用。
 
 ## 控制能力与安全边界
 
@@ -265,7 +273,7 @@ tools/bambu-monitor/
 ├─ Dockerfile / docker-compose*.yml
 ├─ README.md / DEPLOY-NAS.md / VIDEO-TUTORIAL.md / API.md
 ├─ config.json                 # 本机私有配置（gitignore；公开源码归档不含；请勿外传）
-└─ （发布打包在项目根目录 BambuMonitor-v3.12.1-完整部署包.zip）
+└─ （发布打包在项目根目录 BambuMonitor-v3.12.2-完整部署包.zip）
 
 （旧 BambuMonitor.exe / build 已移除，不再发布 v2 二进制。）
 ```

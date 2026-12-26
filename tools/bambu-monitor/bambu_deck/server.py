@@ -541,6 +541,10 @@ def make_server(host: str, port: int, app: App):
     raise RuntimeError(f"端口 {port}–{port + 19} 均被占用：{last_error}")
 
 
+_BROWSER_PROCS: list = []
+_BROWSER_PROCS_LOCK = threading.Lock()
+
+
 def _bundled_browser() -> Path | None:
     """Chromium bundled/extracted for the Windows package; avoids using any installed app."""
     roots = []
@@ -571,8 +575,11 @@ def launch_window(url: str, app_window: bool = True) -> None:
                     "--user-data-dir=" + str(profile)]
             try:
                 import subprocess
-                subprocess.Popen(args, close_fds=True)
-                return
+                proc = subprocess.Popen(args, close_fds=True)
+                if os.environ.get("BAMBU_EXIT_WITH_WINDOW") == "1":
+                    with _BROWSER_PROCS_LOCK:
+                        _BROWSER_PROCS.append(proc)
+                return proc
             except OSError as exc:
                 log(f"内置浏览器启动失败，尝试系统浏览器：{exc}")
     if app_window and sys.platform == "win32":
@@ -590,11 +597,35 @@ def launch_window(url: str, app_window: bool = True) -> None:
                     profile_env = os.environ.get("BAMBU_BROWSER_PROFILE", "").strip()
                     if profile_env:
                         browser_args += ["--user-data-dir=" + profile_env, "--no-first-run", "--no-default-browser-check", "--disable-background-mode"]
-                    subprocess.Popen(browser_args, close_fds=True)
-                    return
+                    proc = subprocess.Popen(browser_args, close_fds=True)
+                    if os.environ.get("BAMBU_EXIT_WITH_WINDOW") == "1":
+                        with _BROWSER_PROCS_LOCK:
+                            _BROWSER_PROCS.append(proc)
+                    return proc
                 except OSError:
                     continue
     webbrowser.open(url)
+    return None
+
+
+def _watch_browser_windows(server) -> None:
+    """Exit a single-file edition when all its monitor browser windows are closed."""
+    empty_since = None
+    while True:
+        time.sleep(0.4)
+        with _BROWSER_PROCS_LOCK:
+            procs = list(_BROWSER_PROCS)
+        if not procs:
+            continue
+        if any(p.poll() is None for p in procs):
+            empty_since = None
+            continue
+        if empty_since is None:
+            empty_since = time.monotonic()
+        elif time.monotonic() - empty_since >= 1.2:
+            log("监控台窗口已关闭，程序退出（如需关闭窗口后驻留托盘，请用 --keep-tray 启动）")
+            threading.Thread(target=server.shutdown, daemon=True).start()
+            return
 
 
 _BUNDLE_MAGIC = b"BAMBU_EMB1" + b"\x00" * 6
@@ -871,7 +902,10 @@ def main(argv=None, base_dir: Path | None = None) -> int:
     parser.add_argument("--scan", action="store_true", help="只扫描局域网打印机并退出")
     parser.add_argument("--tray", action="store_true", help="强制启用 Windows 系统托盘（窗口版自动启用）")
     parser.add_argument("--no-tray", action="store_true", help="不显示系统托盘图标")
+    parser.add_argument("--keep-tray", action="store_true", help="关闭监控台窗口后继续驻留托盘（单文件版默认关闭窗口即退出）")
     args = parser.parse_args(argv)
+    if single_file and not args.keep_tray and os.name == "nt":
+        os.environ["BAMBU_EXIT_WITH_WINDOW"] = "1"
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(errors="replace")
@@ -923,6 +957,8 @@ def main(argv=None, base_dir: Path | None = None) -> int:
         if not icon_path.is_file():
             icon_path = DEFAULT_BASE_DIR / "windows" / "bambu.ico"
         tray_icon = _start_tray(icon_path, url, base_log, server.shutdown, not args.no_window)
+    if os.environ.get("BAMBU_EXIT_WITH_WINDOW") == "1":
+        threading.Thread(target=_watch_browser_windows, args=(server,), daemon=True, name="window-watch").start()
 
     banner = [
         "", "  Bambu Deck · 拓竹局域网实时监控台",

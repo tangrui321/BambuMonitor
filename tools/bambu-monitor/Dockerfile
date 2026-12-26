@@ -6,7 +6,7 @@ ARG BASE_IMAGE=docker.m.daocloud.io/library/python:3.13-slim-bookworm
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.title="Bambu Deck" \
-      org.opencontainers.image.version="3.12.1" \
+      org.opencontainers.image.version="3.12.2" \
       org.opencontainers.image.description="LAN-only Bambu Lab print cockpit with HLS live output"
 
 ARG APT_MIRROR=https://mirrors.aliyun.com/debian
