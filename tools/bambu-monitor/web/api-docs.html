@@ -12,8 +12,8 @@
   <nav><a href="/tutorial">直播教程</a><a class="is-current" href="/api/docs">API 参考</a><a class="open-app" href="/">打开控制台 →</a></nav>
 </div></header>
 <main class="doc-shell">
-  <div class="doc-hero"><span class="eyebrow">HANDBOOK / HTTP API</span><h1>API 参考 <em>v3.18.0</em></h1>
-  <p class="lead">给大屏、Home Assistant、Node-RED、导播软件或自写直播页使用的纯 HTTP/JSON 接口。Base URL 为 <code>http://NAS-IP:8770</code>；无第三方依赖、无云账号、无 API Token。<strong>局域网信任模型</strong>：能访问该端口的 LAN 设备都可读遥测并调用白名单控制，因此请勿暴露公网。写接口额外校验浏览器同源，拒绝跨站请求。</p>
+  <div class="doc-hero"><span class="eyebrow">HANDBOOK / HTTP API</span><h1>API 参考 <em>v3.19.4</em></h1>
+  <p class="lead">给大屏、Home Assistant、Node-RED、导播软件或自写直播页使用的纯 HTTP/JSON 接口。Base URL 为 <code>http://NAS-IP:8770</code>；无第三方依赖、无云账号、无 API Token。<strong>局域网信任模型</strong>：能访问该端口的 LAN 设备都可读遥测并调用白名单控制，因此请勿暴露公网。写接口额外校验浏览器同源，拒绝跨站请求。<strong>Windows 精简版说明</strong>：不内置 FFmpeg，以下 MJPEG / HLS / RTMP / SRT 转码与直播接口仅适用于 NAS/Docker 版；Windows 版使用 /api/camera/native 原始 H.264 直通 + 浏览器本地 WebCodecs 解码。</p>
   <div class="doc-meta"><span>JSON UTF-8</span><span>Cache-Control: no-store</span><span>LAN ONLY</span><span>无运动 / G-code</span></div></div>
   <div class="doc-layout">
     <aside class="doc-toc"><strong>目录</strong><a href="#quick">快速开始</a><a href="#state">状态 /api/state</a><a href="#control">白名单控制</a><a href="#camera">相机 MJPEG</a><a href="#live">HLS 直播</a><a href="#push">RTMP / SRT 转发</a><a href="#manage">功能与设备管理</a><a href="#errors">错误码与回执</a></aside>

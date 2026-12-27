@@ -100,6 +100,8 @@
   function closeSidebar() { document.body.classList.remove('sidebar-open'); }
   function setView(view, skipFetch) {
     if (!VIEW_META[view]) view = 'overview';
+    const bm = (S.data && S.data.app && S.data.app.media) || {};
+    if (view === 'live' && !bm.ffmpeg) view = 'overview';
     if (view !== 'overview' && S.data && !getPrinter()) view = 'overview';
     S.view = view;
     document.documentElement.dataset.view = view;
@@ -126,7 +128,11 @@
       const wasOffline = !S.online;
       S.data = data; S.online = true;
       show($('#offlineRibbon'), false);
-      if (wasOffline && !silent) toast('已重新连接 NAS 服务', 'success');
+      const backendMedia = (data.app && data.app.media) || {};
+      const isNas = !!backendMedia.ffmpeg;
+      $$('.nav-item[data-view="live"]').forEach(function (b) { b.hidden = !isNas; });
+      if (S.view === 'live' && !isNas) setView('overview');
+      if (wasOffline && !silent) toast(isNas ? '已重新连接 NAS 服务' : '已重新连接本地服务', 'success');
       if (!$('#sealDot').classList.contains('is-bad')) $('#sealDot').style.background = '';
       const printers = data.printers || [];
       if (!S.serial || !printers.some(function (x) { return x.serial === S.serial; })) {
@@ -535,8 +541,9 @@ function clearMjpeg() {
       const dims = raw && raw.width ? (raw.width + '×' + raw.height) : '';
       engineBtn.classList.toggle('is-original', rawEngine);
       engineBtn.disabled = false;
-      engineBtn.textContent = rawEngine ? (rawLive && dims ? ('原画 ' + dims + ' · 客户端解码') : '原画直通 · 客户端解码') : (p.demo ? '演示合成 · MJPEG' : '兼容模式 · NAS转码');
-      engineBtn.title = p.demo ? '离线演示只有合成 MJPEG；连接真实 H3C 后可选原始 H.264 直通并在客户端解码' : (rawEngine ? ((!mediaInfo.ffmpeg) ? '精简模式：Python 原生 RTSPS 解析 + 浏览器 WebCodecs 本机解码；未捆绑 FFmpeg/浏览器，不支持切换 NAS 转码模式' : '当前是原始 H.264 直通：不在 NAS 解码、不缩放、不转码；由当前浏览器的媒体解码器处理，GPU 可用时硬件加速。点击切换兼容 MJPEG') : '当前是兼容 MJPEG：由 NAS 解码缩放后逐帧传输。点击切换原始输出（客户端解码，GPU 可用时硬解）');
+      const noFfmpeg = !p.demo && !mediaInfo.ffmpeg;
+      engineBtn.textContent = noFfmpeg ? '原画直通 · Rust 解码' : (rawEngine ? (rawLive && dims ? ('原画 ' + dims + ' · 客户端解码') : '原画直通 · 客户端解码') : (p.demo ? '演示合成 · MJPEG' : '兼容模式 · NAS转码'));
+      engineBtn.title = noFfmpeg ? 'Windows 精简版：Rust 原生 RTSPS 解包 + 浏览器 WebCodecs 本机解码，无 FFmpeg、无 NAS 转码' : (p.demo ? '离线演示只有合成 MJPEG；连接真实 H3C 后可选原始 H.264 直通并在客户端解码' : (rawEngine ? '当前是原始 H.264 直通：不在 NAS 解码、不缩放、不转码；由当前浏览器的媒体解码器处理，GPU 可用时硬件加速。点击切换兼容 MJPEG' : '当前是兼容 MJPEG：由 NAS 解码缩放后逐帧传输。点击切换原始输出（客户端解码，GPU 可用时硬解）'));
     }
     const hud = $('#cameraHud');
     if (hud) {
@@ -592,7 +599,8 @@ function clearMjpeg() {
       if (!p.connected) { toast('打印机尚未连接，暂时无法播放实时画面', 'error'); return; }
       clearCameraPoster(); S.cameraPlayRequested = true; S.rawFailures = 0; S.nativeFailKey = ''; S.nativeFailUntil = 0;
       renderAll();
-      toast(S.decodeMode === 'original' && !p.demo ? '开始播放原始直通 · 由当前浏览器/GPU解码' : '开始播放兼容画面 · NAS MJPEG转码', 'info');
+      const mediaInfo = (S.data && S.data.app && S.data.app.media) || {};
+      toast((!p.demo && !mediaInfo.ffmpeg) || (S.decodeMode === 'original' && !p.demo) ? '开始播放原始直通 · Rust 原生 RTSPS + 浏览器/GPU 解码' : '开始播放兼容画面 · NAS MJPEG转码', 'info');
     }
   });
   $('#btnCamSnap').addEventListener('click', function () {
@@ -622,7 +630,7 @@ function clearMjpeg() {
   $('#btnCameraEngine').addEventListener('click', function () {
     const p = getPrinter(); if (!p) return;
     const mediaInfo = (S.data && S.data.app && S.data.app.media) || {};
-    if (!p.demo && !mediaInfo.ffmpeg) { toast('精简模式使用 Python 原生 RTSPS + 浏览器 WebCodecs 解码，未内置 FFmpeg，无需切换 NAS 转码模式', 'info'); return; }
+    if (!p.demo && !mediaInfo.ffmpeg) { toast('Windows 精简版：Rust 原生 RTSPS + 浏览器 WebCodecs 解码，无 FFmpeg / NAS 转码，无需切换', 'info'); return; }
     if (S.decodeMode === 'original') {
       S.decodeMode = 'mjpeg'; localStorage.setItem('bambu-deck.camera.decode', 'mjpeg');
       toast('已切换到兼容模式：NAS 转码 MJPEG', 'info');
@@ -1510,4 +1518,3 @@ function clearMjpeg() {
   setInterval(function () { if (!document.hidden) refreshState(true); }, 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshState(true); });
 })();
-

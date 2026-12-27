@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "bambu_monitor_rust"
-version = "3.19.4"
+version = "3.19.5"
 dependencies = [
  "axum",
  "base64",
