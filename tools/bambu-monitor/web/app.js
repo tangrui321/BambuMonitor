@@ -1515,6 +1515,13 @@ function clearMjpeg() {
   try { const qv = new URLSearchParams(location.search).get('view'); if (qv && VIEW_META[qv]) initialView = qv; } catch (e) {}
   setView(initialView, true);
   refreshState(false);
-  setInterval(function () { if (!document.hidden) refreshState(true); }, 1000);
+  // While live video is playing, poll state every 2s (temperature/progress are slow signals)
+  // so full-page DOM refreshes do not collide with ~1s IDR / WebCodecs decoding.
+  (function schedulePoll() {
+    setTimeout(function () {
+      if (!document.hidden) refreshState(true);
+      schedulePoll();
+    }, S.cameraPlayRequested ? 2000 : 1000);
+  })();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshState(true); });
 })();

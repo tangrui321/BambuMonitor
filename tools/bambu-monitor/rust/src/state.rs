@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, Mutex, RwLock};
 
-pub const VERSION: &str = "3.19.5";
+pub const VERSION: &str = "3.19.6";
 
 #[derive(Debug, Clone)]
 pub enum MqttCommand {
