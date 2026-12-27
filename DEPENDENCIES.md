@@ -1,6 +1,6 @@
 # 项目依赖说明
 
-> 适用版本：BambuMonitor / Bambu Deck **v3.19.3**。Python 版核心后端与 Web 控制台刻意保持**零第三方 Python 依赖**（仅用 Python 标准库 + 原生 HTML/CSS/JS，无 CDN）；v3.19.3 的 Windows 秒开版使用纯 Rust 后端 + 系统 Edge 应用窗口。第三方组件只出现在「Windows 托盘/打包」「媒体编解码」「Rust 重建」等可选环节。
+> 适用版本：BambuMonitor / Bambu Deck **v3.19.6**。Python 版核心后端与 Web 控制台刻意保持**零第三方 Python 依赖**（仅用 Python 标准库 + 原生 HTML/CSS/JS，无 CDN）；v3.19.3 的 Windows 秒开版使用纯 Rust 后端 + 系统 Edge 应用窗口。第三方组件只出现在「Windows 托盘/打包」「媒体编解码」「Rust 重建」等可选环节。
 
 ## 一、按运行方式查看依赖
 
