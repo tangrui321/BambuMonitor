@@ -1,0 +1,33 @@
+// Embeds the app icon + version info into the exe's PE resources (compiled by windres in build.rs).
+// Uses numeric constants (no header includes) so it works with the bundled MinGW windres.
+
+1 ICON "bambu.ico"
+
+1 VERSIONINFO
+ FILEVERSION    3,19,3,0
+ PRODUCTVERSION 3,19,3,0
+ FILEFLAGSMASK  0x3f
+ FILEFLAGS      0x0
+ FILEOS         0x40004
+ FILETYPE       0x1
+ FILESUBTYPE    0x0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName",      "Bambu Deck"
+            VALUE "FileDescription",  "Bambu Deck - LAN print cockpit"
+            VALUE "FileVersion",      "3.19.3.0"
+            VALUE "InternalName",     "BambuMonitor"
+            VALUE "LegalCopyright",   "Local / LAN only. Not affiliated with Bambu Lab."
+            VALUE "OriginalFilename", "BambuMonitor.exe"
+            VALUE "ProductName",      "Bambu Deck"
+            VALUE "ProductVersion",   "3.19.3.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 0x04b0
+    END
+END
