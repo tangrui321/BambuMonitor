@@ -2,6 +2,8 @@
 
 本仓库包含 **BambuMonitor v3.19.6**（当前推荐，Rust 后端秒开版）的源代码、使用文档与历史发行版本说明。
 
+**关键词 / Keywords**：拓竹、Bambu Lab、Bambulab、H3C、3D 打印机监控、打印舱实时画面、局域网监控、免云 / LAN Only、RTSPS、H.264、WebCodecs、MQTT、温控、风速、舱灯、AMS 3H 耗材管理、OBS 直播、HLS、NAS / Docker、Windows 秒开单文件、Rust 后端、KSDIY F101 拓展屏；`bambu-lab` `bambulab` `3d-printer` `3d-printing` `printer-monitor` `lan-only` `mqtt` `rtsps` `h264` `hls` `obs` `ams` `webcodecs` `rust` `docker` `nas` `windows` `no-cloud`
+
 - 源码与运行说明：[tools/bambu-monitor/README.md](tools/bambu-monitor/README.md)
 - Windows 发行版说明：[tools/bambu-monitor/README-WINDOWS.md](tools/bambu-monitor/README-WINDOWS.md)
 - NAS / Docker 部署：[tools/bambu-monitor/DEPLOY-NAS.md](tools/bambu-monitor/DEPLOY-NAS.md)
