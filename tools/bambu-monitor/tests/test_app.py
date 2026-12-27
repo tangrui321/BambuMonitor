@@ -56,7 +56,7 @@ class DemoServerTests(unittest.TestCase):
         self.assertNotIn("access_code", text)
         self.assertNotIn("DEMO-ONLY", text)
         data = json.loads(text)
-        self.assertEqual(data["app"]["version"], "3.14.2")
+        self.assertEqual(data["app"]["version"], "3.18.0")
         self.assertTrue(data["app"]["lan_only"]); self.assertFalse(data["app"]["cloud"])
         self.assertEqual(data["app"]["features"], {"camera": True, "control": True})
         self.assertEqual(len(data["printers"]), 2)

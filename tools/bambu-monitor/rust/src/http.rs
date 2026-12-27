@@ -1,0 +1,277 @@
+use crate::config::{normalize_serial, valid_ipv4, PrinterConfig, save_config};
+use crate::rtsp::encode_frame;
+use crate::state::{AppState, PrinterState};
+use axum::body::{Body, Bytes};
+use axum::extract::{Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use futures_util::stream::unfold;
+use include_dir::{include_dir, Dir};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+static WEB: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/web");
+const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; media-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
+
+fn json_resp(code: StatusCode, obj: Value) -> Response {
+    let mut resp = (code, Json(obj)).into_response();
+    let h = resp.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    resp
+}
+fn err(code: StatusCode, msg: impl Into<String>) -> Response { json_resp(code, json!({"error": msg.into()})) }
+
+fn check_csrf(headers: &HeaderMap) -> Result<(), Response> {
+    if let Some(site) = headers.get("sec-fetch-site") {
+        if site == "cross-site" { return Err(err(StatusCode::FORBIDDEN, "跨站请求已拒绝")); }
+    }
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let netloc = origin.split("://").nth(1).unwrap_or("").trim_end_matches('/');
+        if !netloc.is_empty() && netloc != host { return Err(err(StatusCode::FORBIDDEN, "跨站请求已拒绝")); }
+    }
+    Ok(())
+}
+
+fn mime(ext: &str) -> &'static str {
+    match ext {
+        "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8", "svg" => "image/svg+xml",
+        "png" => "image/png", "jpg"|"jpeg" => "image/jpeg",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
+        "json" => "application/json; charset=utf-8", "ico" => "image/x-icon",
+        "woff2" => "font/woff2", _ => "application/octet-stream",
+    }
+}
+
+fn static_file(rel: &str) -> Response {
+    let rel = rel.trim_start_matches('/');
+    if rel.contains('\\') || rel.starts_with('/') || rel.split('/').any(|s| s == "..") || rel.contains('\0') {
+        return err(StatusCode::NOT_FOUND, "资源不存在");
+    }
+    let file = match WEB.get_file(rel) { Some(f) => f, None => return err(StatusCode::NOT_FOUND, "资源不存在") };
+    let ext = rel.rsplit('.').next().unwrap_or("");
+    let mut resp = (StatusCode::OK, file.contents()).into_response();
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime(ext)));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    if ext == "html" { h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP)); }
+    resp
+}
+
+pub fn router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/", get(|| async { static_file("index.html") }))
+        .route("/index.html", get(|| async { static_file("index.html") }))
+        .route("/modern", get(|| async { static_file("index.html") }))
+        .route("/modern/", get(|| async { static_file("index.html") }))
+        .route("/modern/index.html", get(|| async { static_file("index.html") }))
+        .route("/tutorial", get(|| async { static_file("tutorial.html") }))
+        .route("/tutorial.html", get(|| async { static_file("tutorial.html") }))
+        .route("/docs", get(|| async { static_file("tutorial.html") }))
+        .route("/api/docs", get(|| async { static_file("api-docs.html") }))
+        .route("/api/docs/", get(|| async { static_file("api-docs.html") }))
+        .route("/api/health", get(health))
+        .route("/api/state", get(api_state))
+        .route("/api/printers", get(list_printers).post(add_printer).delete(delete_printer))
+        .route("/api/features", get(get_features).post(post_features))
+        .route("/api/discover", get(discover))
+        .route("/api/refresh", post(refresh))
+        .route("/api/control", post(control))
+        .route("/api/camera/native", get(camera_native))
+        .route("/api/camera/stop", post(camera_stop))
+        .route("/api/window-heartbeat", post(window_heartbeat))
+        .route("/api/window-close", post(window_close))
+        .route("/api/client-error", post(client_error))
+        .fallback(get(fallback_static))
+        .with_state(state)
+}
+
+async fn health(State(st): State<Arc<AppState>>) -> Response {
+    json_resp(StatusCode::OK, json!({"ok":true,"version":crate::state::VERSION,"lan_only":true,"profile":st.profile}))
+}
+async fn api_state(State(st): State<Arc<AppState>>) -> Response { json_resp(StatusCode::OK, st.state_json().await) }
+async fn list_printers(State(st): State<Arc<AppState>>) -> Response {
+    let out: Vec<Value> = st.config.lock().await.printers.iter().map(|p| json!({"serial":p.serial,"name":p.name,"ip":p.ip,"model":p.model,"demo":false})).collect();
+    json_resp(StatusCode::OK, json!({"printers":out}))
+}
+async fn get_features(State(st): State<Arc<AppState>>) -> Response { json_resp(StatusCode::OK, json!({"features":st.config.lock().await.features})) }
+async fn post_features(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    let mut cfg = st.config.lock().await;
+    if let Some(v) = body.get("camera").and_then(|x| x.as_bool()) { cfg.features.camera = v; }
+    if let Some(v) = body.get("control").and_then(|x| x.as_bool()) { cfg.features.control = v; }
+    let features = cfg.features.clone();
+    let _ = save_config(&cfg);
+    json_resp(StatusCode::OK, json!({"features":features}))
+}
+async fn add_printer(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    let ip = body.get("ip").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    if !valid_ipv4(&ip) { return err(StatusCode::BAD_REQUEST, "IP 地址格式不正确（示例：192.168.31.170）"); }
+    let serial = match body.get("serial").and_then(|v| v.as_str()).map(normalize_serial) {
+        Some(Ok(s)) => s, _ => return err(StatusCode::BAD_REQUEST, "序列号不正确（8–32 位字母/数字，可在扫描结果或打印机设置中查看）"),
+    };
+    let mut cfg = st.config.lock().await;
+    let existing_code = cfg.printers.iter().find(|p| p.serial == serial).map(|p| p.access_code.clone());
+    let code = body.get("access_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let code = if code.is_empty() { existing_code.clone().unwrap_or_default() } else { code };
+    if code.len() < 4 || code.len() > 64 || code.chars().any(|c| c.is_whitespace()) {
+        return err(StatusCode::BAD_REQUEST, "访问码不正确（打印机屏幕：设置 → 仅局域网 → 访问码）");
+    }
+    let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let name = if name.is_empty() { format!("拓竹 {}", &serial[serial.len().saturating_sub(4)..]) } else { name.chars().take(48).collect() };
+    let model: String = body.get("model").and_then(|v| v.as_str()).unwrap_or("").trim().chars().take(32).collect();
+    let pc = PrinterConfig { name, ip, serial: serial.clone(), access_code: code, model };
+    if let Some(p) = cfg.printers.iter_mut().find(|p| p.serial == serial) { *p = pc.clone(); } else { cfg.printers.push(pc.clone()); }
+    let _ = save_config(&cfg);
+    drop(cfg);
+    let handle = st.add_printer(pc).await;
+    json_resp(StatusCode::CREATED, json!({"printer":handle.snapshot().await}))
+}
+async fn delete_printer(State(st): State<Arc<AppState>>, headers: HeaderMap, Query(q): Query<HashMap<String,String>>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    let serial = q.get("serial").cloned().unwrap_or_default();
+    if !st.remove_printer(&serial).await { return err(StatusCode::NOT_FOUND, "打印机不存在"); }
+    json_resp(StatusCode::OK, json!({"ok":true}))
+}
+async fn discover(Query(q): Query<HashMap<String,String>>) -> Response {
+    let _timeout = q.get("timeout").and_then(|v| v.parse::<f32>().ok()).unwrap_or(3.5);
+    json_resp(StatusCode::OK, json!({"devices":[]}))
+}
+async fn refresh(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    let serial = body.get("serial").and_then(|v| v.as_str()).unwrap_or("");
+    if let Some(ps) = st.printers.read().await.get(serial) { let _ = ps.tx.send(crate::state::MqttCommand::Refresh).await; }
+    else { return err(StatusCode::NOT_FOUND, "打印机不存在"); }
+    json_resp(StatusCode::OK, json!({"ok":true}))
+}
+async fn control(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    if !st.config.lock().await.features.control { return err(StatusCode::FORBIDDEN, "控制功能已在设置中停用"); }
+    let serial = body.get("serial").and_then(|v| v.as_str()).unwrap_or("");
+    let ps = match st.printers.read().await.get(serial) { Some(p) => p.clone(), None => return err(StatusCode::NOT_FOUND, "打印机不存在") };
+    let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
+    match ps.control(action, &body).await { Ok(v) => json_resp(StatusCode::OK, v), Err(e) => err(StatusCode::BAD_REQUEST, e) }
+}
+async fn camera_stop(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    let serial = body.get("serial").and_then(|v| v.as_str()).unwrap_or("");
+    if let Some(ps) = st.printers.read().await.get(serial) { let _ = ps.rtsp.lock().await.take(); }
+    json_resp(StatusCode::OK, json!({"ok":true}))
+}
+async fn window_heartbeat(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    *st.window_beat.lock().await = crate::state::now_sec();
+    *st.window_closing.lock().await = None;
+    json_resp(StatusCode::OK, json!({"ok":true}))
+}
+async fn window_close(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    if *st.window_beat.lock().await > 0.0 { *st.window_closing.lock().await = Some(crate::state::now_sec()); }
+    json_resp(StatusCode::OK, json!({"ok":true}))
+}
+async fn client_error(headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    if let Err(r) = check_csrf(&headers) { return r; }
+    let msg = body.get("message").and_then(|v| v.as_str()).unwrap_or("").chars().take(300).collect::<String>();
+    crate::state::log(&format!("[前端] {}", msg));
+    json_resp(StatusCode::OK, json!({"ok":true}))
+}
+async fn fallback_static(State(_st): State<Arc<AppState>>, axum::extract::OriginalUri(uri): axum::extract::OriginalUri) -> Response {
+    static_file(uri.path())
+}
+
+struct ViewerGuard { ps: Arc<PrinterState> }
+impl Drop for ViewerGuard {
+    fn drop(&mut self) {
+        let ps = self.ps.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                *ps.native_busy.lock().await = false;
+                let _ = ps.rtsp.lock().await.take();
+            });
+        }
+    }
+}
+
+async fn camera_native(State(st): State<Arc<AppState>>, Query(q): Query<HashMap<String,String>>) -> Response {
+    if !st.config.lock().await.features.camera { return err(StatusCode::CONFLICT, "相机功能已在设置中停用"); }
+    let serial = q.get("serial").cloned().unwrap_or_default();
+    let ps: Arc<PrinterState> = match st.printers.read().await.get(&serial) { Some(p) => p.clone(), None => return err(StatusCode::NOT_FOUND, "打印机不存在") };
+    {
+        let mut busy = ps.native_busy.lock().await;
+        if *busy { return err(StatusCode::CONFLICT, "原始流预览正在使用；同一台打印机只允许一个原始画质查看页"); }
+        *busy = true;
+    }
+    let url = ps.rtsp_url().await;
+    if url.is_empty() { *ps.native_busy.lock().await = false; return err(StatusCode::CONFLICT, "未获取到 RTSPS 地址；请确认打印机已开启局域网实况"); }
+    let parsed = parse_rtsp_url(&url).unwrap_or_else(|| (ps.cfg.ip.clone(), 322, "/streaming/live/1".into(), ps.cfg.access_code.clone()));
+    let codec = ps.last_codec.lock().await.clone();
+    let codec = if codec.is_empty() { "avc1.641029".into() } else { codec };
+    let guard = ViewerGuard { ps: ps.clone() };
+    let stream = unfold((ps.clone(), guard, parsed), move |(ps, guard, (host, port, path, password))| {
+        async move {
+            // Connect lazily inside the stream so HTTP 200 + headers return immediately (no browser spinner).
+            if ps.rtsp.lock().await.is_none() {
+                match tokio::time::timeout(Duration::from_secs(8), crate::rtsp::RtspSession::connect(&host, port, &path, &password)).await {
+                    Ok(Ok(session)) => {
+                        *ps.last_codec.lock().await = if session.codec.is_empty() { "avc1.641029".into() } else { session.codec.clone() };
+                        *ps.rtsp.lock().await = Some(session);
+                    }
+                    Ok(Err(e)) => { crate::state::log(&format!("原生相机流启动失败：{e}")); return None; }
+                    Err(_) => { crate::state::log("原生相机流启动超时"); return None; }
+                }
+            }
+            let mut sess_guard = ps.rtsp.lock().await;
+            let result = if let Some(ref mut sess) = *sess_guard {
+                match tokio::time::timeout(Duration::from_secs(6), sess.next_frame()).await {
+                    Ok(Ok(Some(frame))) => Ok(Some(encode_frame(&frame))),
+                    Ok(Ok(None)) => Ok(None),
+                    Ok(Err(e)) => Err(std::io::Error::other(e)),
+                    Err(_) => Err(std::io::Error::other("等待相机画面超时")),
+                }
+            } else { Ok(None) };
+            drop(sess_guard);
+            if matches!(result, Ok(None) | Err(_)) {
+                let _ = ps.rtsp.lock().await.take();
+                *ps.native_busy.lock().await = false;
+                return None;
+            }
+            match result {
+                Ok(Some(bytes)) => Some((Ok::<Bytes, std::io::Error>(Bytes::from(bytes)), (ps, guard, (host, port, path, password)))),
+                _ => None,
+            }
+        }
+    });
+    let mut resp = Response::new(Body::from_stream(stream));
+    *resp.status_mut() = StatusCode::OK;
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, no-cache, must-revalidate"));
+    h.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+    h.insert(header::CONNECTION, HeaderValue::from_static("close"));
+    h.insert("x-accel-buffering", HeaderValue::from_static("no"));
+    h.insert("x-bambu-video-mode", HeaderValue::from_static("browser-webcodecs-annexb"));
+    h.insert("x-bambu-video-codec", HeaderValue::from_str(&codec).unwrap_or(HeaderValue::from_static("avc1.641029")));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    resp
+}
+
+pub fn parse_rtsp_url(url: &str) -> Option<(String, u16, String, String)> {
+    let rest = url.split("://").nth(1)?;
+    let (auth_hostport, tail) = match rest.find('/') { Some(i) => (&rest[..i], &rest[i..]), None => (rest, "/streaming/live/1") };
+    let (userinfo, hostport) = match auth_hostport.rfind('@') { Some(i) => (&auth_hostport[..i], &auth_hostport[i+1..]), None => ("", auth_hostport) };
+    let pass = userinfo.split_once(':').map(|(_,p)| percent_encoding::percent_decode_str(p).decode_utf8_lossy().to_string()).unwrap_or_default();
+    let (host, port) = match hostport.rsplit_once(':') { Some((h,p)) => (h.to_string(), p.parse::<u16>().unwrap_or(322)), None => (hostport.to_string(), 322) };
+    Some((host, port, tail.to_string(), pass))
+}

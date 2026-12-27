@@ -1,3 +1,3 @@
 """Bambu Deck — local-first LAN print cockpit for Bambu Lab printers."""
 
-__version__ = "3.14.2"
+__version__ = "3.18.0"

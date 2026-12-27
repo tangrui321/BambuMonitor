@@ -12,7 +12,7 @@
   <nav><a href="/tutorial">直播教程</a><a class="is-current" href="/api/docs">API 参考</a><a class="open-app" href="/">打开控制台 →</a></nav>
 </div></header>
 <main class="doc-shell">
-  <div class="doc-hero"><span class="eyebrow">HANDBOOK / HTTP API</span><h1>API 参考 <em>v3.14.2</em></h1>
+  <div class="doc-hero"><span class="eyebrow">HANDBOOK / HTTP API</span><h1>API 参考 <em>v3.18.0</em></h1>
   <p class="lead">给大屏、Home Assistant、Node-RED、导播软件或自写直播页使用的纯 HTTP/JSON 接口。Base URL 为 <code>http://NAS-IP:8770</code>；无第三方依赖、无云账号、无 API Token。<strong>局域网信任模型</strong>：能访问该端口的 LAN 设备都可读遥测并调用白名单控制，因此请勿暴露公网。写接口额外校验浏览器同源，拒绝跨站请求。</p>
   <div class="doc-meta"><span>JSON UTF-8</span><span>Cache-Control: no-store</span><span>LAN ONLY</span><span>无运动 / G-code</span></div></div>
   <div class="doc-layout">
@@ -21,7 +21,7 @@
       <section id="quick"><h2><span class="num">01</span>快速开始</h2>
         <pre><code># 健康检查（无敏感信息）
 curl -s http://127.0.0.1:8770/api/health
-# {"ok":true,"version":"3.14.2","lan_only":true}
+# {"ok":true,"version":"3.18.0","lan_only":true}
 
 # 当前全部打印舱：状态、归一化数据、相机/直播元数据
 curl -s http://127.0.0.1:8770/api/state
@@ -171,7 +171,7 @@ while True:
     time.sleep(1)</code></pre>
         <p class="muted">完整 Markdown 版见项目源码 API.md。Bambu Deck 为非官方第三方工具；原生命令支持取决于机型与固件，写入前请确认材料与安全范围。</p>
       </section>
-      <div class="doc-footer"><span>Bambu Deck v3.14.2 · HTTP API · <a href="/">控制台</a> · <a href="/tutorial">直播教程</a></span><span>LAN only · No cloud token</span></div>
+      <div class="doc-footer"><span>Bambu Deck v3.18.0 · HTTP API · <a href="/">控制台</a> · <a href="/tutorial">直播教程</a></span><span>LAN only · No cloud token</span></div>
     </article>
   </div>
 </main>

@@ -1103,7 +1103,7 @@ def main(argv=None, base_dir: Path | None = None) -> int:
     parser.add_argument("--scan", action="store_true", help="只扫描局域网打印机并退出")
     parser.add_argument("--tray", action="store_true", help="强制启用 Windows 系统托盘（窗口版自动启用）")
     parser.add_argument("--no-tray", action="store_true", help="不显示系统托盘图标")
-    parser.add_argument("--keep-tray", action="store_true", help="兼容旧参数；v3.14.2 起默认即为关窗驻留托盘")
+    parser.add_argument("--keep-tray", action="store_true", help="兼容旧参数；v3.18.0 起默认即为关窗驻留托盘")
     parser.add_argument("--exit-on-close", action="store_true", help="关闭最后一个监控台窗口即完全退出（含托盘）；默认仅驻留托盘，右键退出")
     parser.add_argument("--isolated-browser", action="store_true", help="强制使用独立 --user-data-dir 浏览器配置（默认复用系统Edge/Chrome并创建独立 profile-directory 以实现秒开）")
     args = parser.parse_args(argv)

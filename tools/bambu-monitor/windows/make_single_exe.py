@@ -9,7 +9,7 @@ browser/, runtime/ and optional config.json into %LOCALAPPDATA%\BambuDeckMonitor
 
 Usage:
   # all dependencies (bundled Chromium + FFmpeg + optional config) -> ~272 MB exe
-  python windows/make_single_exe.py --package-zip windows/out/BambuMonitor-v3.14.2-Windows-全依赖-本机已配置.zip --output windows/out/BambuMonitor-single-full.exe
+  python windows/make_single_exe.py --package-zip windows/out/BambuMonitor-v3.16.0-Windows-全依赖-本机已配置.zip --output windows/out/BambuMonitor-single-full.exe
 
   # slim variant: embedded FFmpeg only, uses the system Edge/Chrome for the window -> ~45 MB exe
   python windows/make_single_exe.py --slim --package-zip <full-zip-with-config> --output windows/out/BambuMonitor-single-slim.exe

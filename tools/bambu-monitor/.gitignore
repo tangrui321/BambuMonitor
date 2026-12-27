@@ -8,3 +8,6 @@ bambu-monitor.log*
 dist/
 .workbuddy/
 web/.DS_Store
+rust/target/
+rust/web/
+*.dll

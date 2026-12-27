@@ -16,3 +16,8 @@ tools/bambu-monitor/windows/build/
 tools/bambu-monitor/windows/out/
 tools/bambu-monitor/windows/dist/
 tools/bambu-monitor/.workbuddy/
+
+tools/bambu-monitor/rust/target/
+tools/bambu-monitor/rust/web/
+tools/bambu-monitor/rust/openh264.dll
+*.dll

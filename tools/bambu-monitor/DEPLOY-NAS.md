@@ -1,4 +1,4 @@
-# Bambu Deck · NAS 部署指南（v3.14.2）
+# Bambu Deck · NAS 部署指南（v3.18.0）
 
 > **日志停在 `#3 resolve image config for docker-image://docker.io/docker/dockerfile:1`？** 这是 Dockerfile 顶部的 `# syntax=docker/dockerfile:1` 让 BuildKit 先去 Docker Hub 拉“Dockerfile 前端镜像”，与你的应用无关，国内网络容易卡住。现已删除该指令，只用 Docker 内置前端，不再需要 `docker/dockerfile:1`。覆盖新 `Dockerfile` 后重建即可。
 >
