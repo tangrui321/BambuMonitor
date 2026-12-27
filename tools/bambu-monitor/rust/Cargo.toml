@@ -1,6 +1,6 @@
 [package]
 name = "bambu_monitor_rust"
-version = "3.19.3"
+version = "3.19.4"
 edition = "2021"
 
 [dependencies]

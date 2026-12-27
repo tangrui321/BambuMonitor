@@ -5,12 +5,12 @@ use crate::status::{merge_report, normalize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, Mutex, RwLock};
 
-pub const VERSION: &str = "3.19.3";
+pub const VERSION: &str = "3.19.4";
 
 #[derive(Debug, Clone)]
 pub enum MqttCommand {
@@ -34,6 +34,7 @@ pub struct PrinterState {
     pub rtsp: Arc<Mutex<Option<RtspSession>>>,
     pub native_busy: Mutex<bool>,
     pub stream_stop: Arc<AtomicBool>,
+    pub stream_epoch: Arc<AtomicU64>,
     pub last_codec: Mutex<String>,
     pub switch_target: Mutex<Option<(i64, f64)>>,
     pub tx: mpsc::Sender<MqttCommand>,
@@ -48,7 +49,7 @@ impl PrinterState {
             message: Mutex::new("正在连接打印机…".into()), last_report_at: Mutex::new(None),
             reports: Mutex::new(0), bytes: Mutex::new(0), seq: Mutex::new(0),
             receipts: Mutex::new(Vec::new()), rtsp: Arc::new(Mutex::new(None)),
-            native_busy: Mutex::new(false), stream_stop: Arc::new(AtomicBool::new(false)), last_codec: Mutex::new("avc1.641029".into()),
+            native_busy: Mutex::new(false), stream_stop: Arc::new(AtomicBool::new(false)), stream_epoch: Arc::new(AtomicU64::new(0)), last_codec: Mutex::new("avc1.641029".into()),
             switch_target: Mutex::new(None), tx,
         }
     }
@@ -147,6 +148,10 @@ impl PrinterState {
                 let current = status.get("cameras").and_then(|c| c.get("current")).and_then(|v| v.as_i64());
                 if current == Some(id) { return Err("已经是该摄像头".into()); }
                 let payload = json!({"camera":{"sequence_id":seq,"command":"change_liveview_cam_idx","camera_id":id,"peer_name":"studio","version":1}}).to_string();
+                // Stop the background camera reader and invalidate its epoch so it cannot
+                // clear native_busy for a newer viewer; the browser will reconnect on the new cam.
+                self.stream_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.stream_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 *self.native_busy.lock().await = false;
                 let _ = self.rtsp.lock().await.take();
                 *self.switch_target.lock().await = Some((id, now_sec() + 7.0));

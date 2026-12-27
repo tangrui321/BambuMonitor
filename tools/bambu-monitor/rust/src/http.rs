@@ -1,6 +1,6 @@
 use crate::config::{normalize_serial, valid_ipv4, PrinterConfig, save_config};
 use crate::rtsp::{encode_frame, RtspSession};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use crate::state::{AppState, PrinterState};
 use axum::body::{Body, Bytes};
 use axum::extract::{Query, State};
@@ -168,7 +168,11 @@ async fn control(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body)
 async fn camera_stop(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     if let Err(r) = check_csrf(&headers) { return r; }
     let serial = body.get("serial").and_then(|v| v.as_str()).unwrap_or("");
-    if let Some(ps) = st.printers.read().await.get(serial) { ps.stream_stop.store(true, Ordering::SeqCst); }
+    if let Some(ps) = st.printers.read().await.get(serial) {
+        ps.stream_stop.store(true, Ordering::SeqCst);
+        ps.stream_epoch.fetch_add(1, Ordering::SeqCst);
+        *ps.native_busy.lock().await = false;
+    }
     json_resp(StatusCode::OK, json!({"ok":true}))
 }
 async fn window_heartbeat(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -209,15 +213,22 @@ async fn camera_native(State(st): State<Arc<AppState>>, Query(q): Query<HashMap<
     // latest encoded frame via a watch channel. The HTTP body sends the newest frame each poll, so a
     // slow decoder / flaky network drops stale frames instead of letting latency pile up (fixes stutter).
     ps.stream_stop.store(true, Ordering::SeqCst);
+    let epoch = ps.stream_epoch.fetch_add(1, Ordering::SeqCst) + 1;
     let stop = ps.stream_stop.clone();
     stop.store(false, Ordering::SeqCst);
-    let (wt, wr) = tokio::sync::watch::channel::<Vec<u8>>(Vec::new());
+    // Bounded FIFO: normally delivers every frame in order (smooth 30fps). Only when the viewer is
+    // slower than the camera (queue full) do we drop frames and require the next IDR to resync,
+    // so WebCodecs never receives P frames with a missing reference (no mosaic / blocky corruption).
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(3);
+    let need_key = std::sync::Arc::new(AtomicBool::new(true));
     let ps2 = ps.clone();
     let (host, port, path, password) = parsed;
+    let epoch2 = ps.stream_epoch.clone();
+    let nk = need_key.clone();
     tokio::spawn(async move {
         let mut sess: Option<RtspSession> = None;
         loop {
-            if stop.load(Ordering::SeqCst) || wt.receiver_count() == 0 { break; }
+            if stop.load(Ordering::SeqCst) || tx.is_closed() { break; }
             if sess.is_none() {
                 match tokio::time::timeout(Duration::from_secs(8), RtspSession::connect(&host, port, &path, &password)).await {
                     Ok(Ok(s)) => {
@@ -231,7 +242,22 @@ async fn camera_native(State(st): State<Arc<AppState>>, Query(q): Query<HashMap<
             }
             let keep = match sess.as_mut() {
                 Some(s) => match tokio::time::timeout(Duration::from_secs(6), s.next_frame()).await {
-                    Ok(Ok(Some(f))) => { let _ = wt.send(encode_frame(&f)); true }
+                    Ok(Ok(Some(f))) => {
+                        if nk.load(Ordering::SeqCst) && !f.keyframe {
+                            // Waiting for an IDR after a backlog; drop delta frames.
+                            true
+                        } else {
+                            match tx.try_send(encode_frame(&f)) {
+                                Ok(()) => { nk.store(false, Ordering::SeqCst); true }
+                                Err(_) => {
+                                    // Consumer is behind: queued frames are contiguous, but after
+                                    // them we must resync on the next IDR.
+                                    nk.store(true, Ordering::SeqCst);
+                                    true
+                                }
+                            }
+                        }
+                    }
                     Ok(Ok(None)) => false,
                     Ok(Err(e)) => { crate::state::log(&format!("相机流中断，重连：{e}")); sess = None; true }
                     Err(_) => { crate::state::log("相机流停滞，重连"); sess = None; true }
@@ -240,13 +266,15 @@ async fn camera_native(State(st): State<Arc<AppState>>, Query(q): Query<HashMap<
             };
             if !keep { break; }
         }
-        *ps2.native_busy.lock().await = false;
+        // Only the active epoch may clear native_busy (a camera switch or newer viewer may own it now).
+        if epoch2.load(Ordering::SeqCst) == epoch {
+            *ps2.native_busy.lock().await = false;
+        }
     });
-    let stream = unfold(wr, move |mut rx| async move {
-        loop {
-            if rx.changed().await.is_err() { return None; }
-            let v = rx.borrow_and_update().clone();
-            if !v.is_empty() { return Some((Ok::<Bytes, std::io::Error>(Bytes::from(v)), rx)); }
+    let stream = unfold(rx, move |mut rx| async move {
+        match rx.recv().await {
+            Some(v) => Some((Ok::<Bytes, std::io::Error>(Bytes::from(v)), rx)),
+            None => None,
         }
     });
     let mut resp = Response::new(Body::from_stream(stream));
