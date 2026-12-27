@@ -1,5 +1,6 @@
 use crate::config::{normalize_serial, valid_ipv4, PrinterConfig, save_config};
-use crate::rtsp::encode_frame;
+use crate::rtsp::{encode_frame, RtspSession};
+use std::sync::atomic::Ordering;
 use crate::state::{AppState, PrinterState};
 use axum::body::{Body, Bytes};
 use axum::extract::{Query, State};
@@ -167,7 +168,7 @@ async fn control(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body)
 async fn camera_stop(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     if let Err(r) = check_csrf(&headers) { return r; }
     let serial = body.get("serial").and_then(|v| v.as_str()).unwrap_or("");
-    if let Some(ps) = st.printers.read().await.get(serial) { let _ = ps.rtsp.lock().await.take(); }
+    if let Some(ps) = st.printers.read().await.get(serial) { ps.stream_stop.store(true, Ordering::SeqCst); }
     json_resp(StatusCode::OK, json!({"ok":true}))
 }
 async fn window_heartbeat(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -191,19 +192,6 @@ async fn fallback_static(State(_st): State<Arc<AppState>>, axum::extract::Origin
     static_file(uri.path())
 }
 
-struct ViewerGuard { ps: Arc<PrinterState> }
-impl Drop for ViewerGuard {
-    fn drop(&mut self) {
-        let ps = self.ps.clone();
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                *ps.native_busy.lock().await = false;
-                let _ = ps.rtsp.lock().await.take();
-            });
-        }
-    }
-}
-
 async fn camera_native(State(st): State<Arc<AppState>>, Query(q): Query<HashMap<String,String>>) -> Response {
     if !st.config.lock().await.features.camera { return err(StatusCode::CONFLICT, "相机功能已在设置中停用"); }
     let serial = q.get("serial").cloned().unwrap_or_default();
@@ -216,41 +204,49 @@ async fn camera_native(State(st): State<Arc<AppState>>, Query(q): Query<HashMap<
     let url = ps.rtsp_url().await;
     if url.is_empty() { *ps.native_busy.lock().await = false; return err(StatusCode::CONFLICT, "未获取到 RTSPS 地址；请确认打印机已开启局域网实况"); }
     let parsed = parse_rtsp_url(&url).unwrap_or_else(|| (ps.cfg.ip.clone(), 322, "/streaming/live/1".into(), ps.cfg.access_code.clone()));
-    let codec = ps.last_codec.lock().await.clone();
-    let codec = if codec.is_empty() { "avc1.641029".into() } else { codec };
-    let guard = ViewerGuard { ps: ps.clone() };
-    let stream = unfold((ps.clone(), guard, parsed), move |(ps, guard, (host, port, path, password))| {
-        async move {
-            // Connect lazily inside the stream so HTTP 200 + headers return immediately (no browser spinner).
-            if ps.rtsp.lock().await.is_none() {
-                match tokio::time::timeout(Duration::from_secs(8), crate::rtsp::RtspSession::connect(&host, port, &path, &password)).await {
-                    Ok(Ok(session)) => {
-                        *ps.last_codec.lock().await = if session.codec.is_empty() { "avc1.641029".into() } else { session.codec.clone() };
-                        *ps.rtsp.lock().await = Some(session);
+    let codec = { let c = ps.last_codec.lock().await.clone(); if c.is_empty() { "avc1.641029".into() } else { c } };
+    // Background reader keeps the RTSPS socket drained at its own pace and always exposes ONLY the
+    // latest encoded frame via a watch channel. The HTTP body sends the newest frame each poll, so a
+    // slow decoder / flaky network drops stale frames instead of letting latency pile up (fixes stutter).
+    ps.stream_stop.store(true, Ordering::SeqCst);
+    let stop = ps.stream_stop.clone();
+    stop.store(false, Ordering::SeqCst);
+    let (wt, wr) = tokio::sync::watch::channel::<Vec<u8>>(Vec::new());
+    let ps2 = ps.clone();
+    let (host, port, path, password) = parsed;
+    tokio::spawn(async move {
+        let mut sess: Option<RtspSession> = None;
+        loop {
+            if stop.load(Ordering::SeqCst) || wt.receiver_count() == 0 { break; }
+            if sess.is_none() {
+                match tokio::time::timeout(Duration::from_secs(8), RtspSession::connect(&host, port, &path, &password)).await {
+                    Ok(Ok(s)) => {
+                        let c = if s.codec.is_empty() { "avc1.641029".to_string() } else { s.codec.clone() };
+                        *ps2.last_codec.lock().await = c;
+                        sess = Some(s);
                     }
-                    Ok(Err(e)) => { crate::state::log(&format!("原生相机流启动失败：{e}")); return None; }
-                    Err(_) => { crate::state::log("原生相机流启动超时"); return None; }
+                    Ok(Err(e)) => { crate::state::log(&format!("原生相机流启动失败：{e}")); break; }
+                    Err(_) => { crate::state::log("原生相机流启动超时"); break; }
                 }
             }
-            let mut sess_guard = ps.rtsp.lock().await;
-            let result = if let Some(ref mut sess) = *sess_guard {
-                match tokio::time::timeout(Duration::from_secs(6), sess.next_frame()).await {
-                    Ok(Ok(Some(frame))) => Ok(Some(encode_frame(&frame))),
-                    Ok(Ok(None)) => Ok(None),
-                    Ok(Err(e)) => Err(std::io::Error::other(e)),
-                    Err(_) => Err(std::io::Error::other("等待相机画面超时")),
-                }
-            } else { Ok(None) };
-            drop(sess_guard);
-            if matches!(result, Ok(None) | Err(_)) {
-                let _ = ps.rtsp.lock().await.take();
-                *ps.native_busy.lock().await = false;
-                return None;
-            }
-            match result {
-                Ok(Some(bytes)) => Some((Ok::<Bytes, std::io::Error>(Bytes::from(bytes)), (ps, guard, (host, port, path, password)))),
-                _ => None,
-            }
+            let keep = match sess.as_mut() {
+                Some(s) => match tokio::time::timeout(Duration::from_secs(6), s.next_frame()).await {
+                    Ok(Ok(Some(f))) => { let _ = wt.send(encode_frame(&f)); true }
+                    Ok(Ok(None)) => false,
+                    Ok(Err(e)) => { crate::state::log(&format!("相机流中断，重连：{e}")); sess = None; true }
+                    Err(_) => { crate::state::log("相机流停滞，重连"); sess = None; true }
+                },
+                None => false,
+            };
+            if !keep { break; }
+        }
+        *ps2.native_busy.lock().await = false;
+    });
+    let stream = unfold(wr, move |mut rx| async move {
+        loop {
+            if rx.changed().await.is_err() { return None; }
+            let v = rx.borrow_and_update().clone();
+            if !v.is_empty() { return Some((Ok::<Bytes, std::io::Error>(Bytes::from(v)), rx)); }
         }
     });
     let mut resp = Response::new(Body::from_stream(stream));

@@ -5,6 +5,7 @@ use crate::status::{merge_report, normalize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, Mutex, RwLock};
@@ -32,6 +33,7 @@ pub struct PrinterState {
     pub receipts: Mutex<Vec<Value>>,
     pub rtsp: Arc<Mutex<Option<RtspSession>>>,
     pub native_busy: Mutex<bool>,
+    pub stream_stop: Arc<AtomicBool>,
     pub last_codec: Mutex<String>,
     pub switch_target: Mutex<Option<(i64, f64)>>,
     pub tx: mpsc::Sender<MqttCommand>,
@@ -46,7 +48,7 @@ impl PrinterState {
             message: Mutex::new("正在连接打印机…".into()), last_report_at: Mutex::new(None),
             reports: Mutex::new(0), bytes: Mutex::new(0), seq: Mutex::new(0),
             receipts: Mutex::new(Vec::new()), rtsp: Arc::new(Mutex::new(None)),
-            native_busy: Mutex::new(false), last_codec: Mutex::new("avc1.641029".into()),
+            native_busy: Mutex::new(false), stream_stop: Arc::new(AtomicBool::new(false)), last_codec: Mutex::new("avc1.641029".into()),
             switch_target: Mutex::new(None), tx,
         }
     }
