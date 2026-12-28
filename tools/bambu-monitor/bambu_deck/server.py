@@ -188,8 +188,16 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.send_error_json("资源不存在", 404)
             return
+        etag = '"' + hashlib.md5(body).hexdigest() + '"'
+        if (self.headers.get("If-None-Match") or "").strip() == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
         self.send_response(200)
         self._base_headers(STATIC_TYPES[suffix], len(body), cache="no-cache")
+        self.send_header("ETag", etag)
         if html:
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")

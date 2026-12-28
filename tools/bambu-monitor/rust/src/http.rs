@@ -147,8 +147,60 @@ async fn delete_printer(State(st): State<Arc<AppState>>, headers: HeaderMap, Que
     json_resp(StatusCode::OK, json!({"ok":true}))
 }
 async fn discover(Query(q): Query<HashMap<String,String>>) -> Response {
-    let _timeout = q.get("timeout").and_then(|v| v.parse::<f32>().ok()).unwrap_or(3.5);
-    json_resp(StatusCode::OK, json!({"devices":[]}))
+    let timeout = q.get("timeout").and_then(|v| v.parse::<f32>().ok()).unwrap_or(3.5).clamp(1.0, 6.0);
+    let devices = tokio::task::spawn_blocking(move || ssdp_discover(timeout)).await.unwrap_or_default();
+    json_resp(StatusCode::OK, json!({"devices": devices}))
+}
+
+fn ssdp_discover(timeout: f32) -> Vec<Value> {
+    use std::net::UdpSocket;
+    use std::time::{Duration, Instant};
+    const MSG: &[u8] = b"M-SEARCH * HTTP/1.1\r\nHOST:239.255.255.250:2021\r\nMAN:\"ssdp:discover\"\r\nMX:2\r\nST:urn:bambulab-com:device:3dprinter:1\r\nUSER-AGENT: BambuDeckRust\r\n\r\n";
+    let sock = match UdpSocket::bind("0.0.0.0:0") { Ok(s) => s, Err(_) => return Vec::new() };
+    let _ = sock.set_read_timeout(Some(Duration::from_millis(220)));
+    let _ = sock.set_multicast_ttl_v4(2);
+    let start = Instant::now();
+    let mut last_send: Option<Instant> = None;
+    let mut found: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+    let mut buf = [0u8; 4096];
+    while start.elapsed().as_secs_f32() < timeout {
+        if last_send.map(|t| t.elapsed().as_secs_f32() >= 1.2).unwrap_or(true) {
+            let _ = sock.send_to(MSG, "239.255.255.250:2021");
+            let _ = sock.send_to(MSG, "239.255.255.250:1990");
+            last_send = Some(Instant::now());
+        }
+        if let Ok((n, addr)) = sock.recv_from(&mut buf) {
+            let text = String::from_utf8_lossy(&buf[..n]);
+            if let Some(dev) = parse_ssdp_response(&text, &addr.ip().to_string()) {
+                let key = dev.get("serial").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if !key.is_empty() { found.insert(key, dev); }
+            }
+        }
+    }
+    found.into_values().collect()
+}
+
+fn parse_ssdp_response(payload: &str, from_ip: &str) -> Option<Value> {
+    let mut headers: HashMap<String, String> = HashMap::new();
+    for line in payload.replace('\r', "").split('\n') {
+        if let Some((k, v)) = line.split_once(':') { headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string()); }
+    }
+    let st = headers.get("st").map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+    let nt = headers.get("nt").map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+    let is_bambu = headers.contains_key("devmodel.bambu.com") || headers.contains_key("devname.bambu.com")
+        || st == "urn:bambulab-com:device:3dprinter:1" || nt == "urn:bambulab-com:device:3dprinter:1";
+    if !is_bambu || from_ip.is_empty() { return None; }
+    let usn = headers.get("usn").cloned().unwrap_or_default();
+    let serial_raw = usn.rsplit(':').next().unwrap_or("").to_string();
+    let serial = crate::config::normalize_serial(&serial_raw).ok()?;
+    let model = headers.get("devmodel.bambu.com").cloned().unwrap_or_default();
+    let model_name = match model.trim().to_ascii_uppercase().as_str() {
+        "C11" => "P1P", "C12" => "P1S", "C13" => "X1E", "N1" => "A1 mini", "N2S" => "A1",
+        "N10" => "H3C", "P3C" => "P3C", "X2D" => "X2D", "O1D" => "H2D", _ => model.as_str(),
+    }.to_string();
+    let name = headers.get("devname.bambu.com").cloned().filter(|s| !s.is_empty())
+        .unwrap_or_else(|| serial[serial.len().saturating_sub(6)..].to_string());
+    Some(json!({"serial": serial, "ip": from_ip, "name": name, "model": model, "model_name": model_name}))
 }
 async fn refresh(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     if let Err(r) = check_csrf(&headers) { return r; }

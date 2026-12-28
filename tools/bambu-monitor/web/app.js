@@ -24,7 +24,8 @@
     nativeCam: null, nativeFailKey: '', nativeFailUntil: 0,
     cameraPlayRequested: false, cameraPosterReady: false,
     drafts: { temp: {}, fan: {} }, materialSig: '', materialSlot: null, deviceSig: '', fanSig: '',
-    actionBusy: {}, confirmResolve: null, scanResults: null, scanning: false, modernAmsSlot: null
+    actionBusy: {}, confirmResolve: null, scanResults: null, scanning: false, modernAmsSlot: null,
+    notify: loadNotify(), notifyPrev: {}, history: { data: null, at: 0, loading: false, err: '' }
   };
 
   function esc(v) {
@@ -127,6 +128,7 @@
       const data = await res.json();
       const wasOffline = !S.online;
       S.data = data; S.online = true;
+      try { checkNotifyEvents(data); } catch (e) {}
       show($('#offlineRibbon'), false);
       const backendMedia = (data.app && data.app.media) || {};
       const isNas = !!backendMedia.ffmpeg;
@@ -1367,6 +1369,10 @@ function clearMjpeg() {
     const f = features(); const app = S.data.app;
     const cam = $('#prefCamera'), ctl = $('#prefControl');
     cam.setAttribute('aria-checked', f.camera ? 'true' : 'false'); ctl.setAttribute('aria-checked', f.control ? 'true' : 'false');
+    const pn = $('#prefNotify'), pns = $('#prefNotifySound'), pnv = $('#prefNotifyVoice');
+    if (pn) pn.setAttribute('aria-checked', S.notify.desktop ? 'true' : 'false');
+    if (pns) pns.setAttribute('aria-checked', S.notify.sound ? 'true' : 'false');
+    if (pnv) pnv.setAttribute('aria-checked', S.notify.voice ? 'true' : 'false');
     setText('settingsVersion', app.version); setText('appVersion', app.version);
     const nameEl = $('#settingsDeviceName'), metaEl = $('#settingsDeviceMeta'), remove = $('#btnRemoveDevice'), refreshBtn = $('#btnRefreshFromSettings');
     if (p) { nameEl.textContent = p.name; metaEl.textContent = (p.machine || p.model || 'Bambu') + ' · ' + p.ip + ' · SN ' + p.serial + (p.demo ? ' · 离线演示' : ''); }
@@ -1389,6 +1395,9 @@ function clearMjpeg() {
   }
   $('#prefCamera').addEventListener('click', function () { toggleFeature('camera'); });
   $('#prefControl').addEventListener('click', function () { toggleFeature('control'); });
+  $('#prefNotify').addEventListener('click', function () { toggleNotify('desktop'); });
+  $('#prefNotifySound').addEventListener('click', function () { toggleNotify('sound'); });
+  $('#prefNotifyVoice').addEventListener('click', function () { toggleNotify('voice'); });
   $('#btnRemoveDevice').addEventListener('click', async function () {
     const p = getPrinter(); if (!p || p.demo) return;
     const ok = await confirmDialog('移除这台打印舱？', '将从本机配置中删除「' + p.name + '」的地址与访问码，并停止监控。打印机本身及其打印任务不受影响，之后可重新添加。', '移除');
@@ -1485,13 +1494,95 @@ function clearMjpeg() {
   window.addEventListener('beforeunload', windowBye);
   window.addEventListener('pagehide', windowBye);
 
+  /* ───────── event notifications (desktop / sound / voice) ───────── */
+  function loadNotify() {
+    try { const o = JSON.parse(localStorage.getItem('bambu-deck.notify') || '{}'); return { desktop: !!o.desktop, sound: o.sound !== false, voice: !!o.voice }; }
+    catch (e) { return { desktop: false, sound: true, voice: false }; }
+  }
+  function saveNotify() { try { localStorage.setItem('bambu-deck.notify', JSON.stringify(S.notify)); } catch (e) {} }
+  async function toggleNotify(key) {
+    let want = !S.notify[key];
+    if (key === 'desktop' && want) {
+      if (!('Notification' in window)) { toast('当前浏览器不支持桌面通知；仍可用提示音与语音提醒', 'error'); return; }
+      if (!window.isSecureContext) { toast('当前地址不是 localhost/HTTPS：浏览器不允许桌面通知。请用 http://127.0.0.1:8770 打开，或改用提示音/语音提醒', 'error'); return; }
+      if (Notification.permission === 'denied') { toast('浏览器已阻止本站通知：点地址栏左侧图标 → 网站设置 → 通知 → 允许，然后再回来开启一次', 'error'); return; }
+      if (Notification.permission !== 'granted') {
+        let perm = 'denied';
+        try { perm = await Notification.requestPermission(); } catch (e) {}
+        if (perm !== 'granted') { toast(perm === 'denied' ? '浏览器拒绝了通知权限（可能之前点了“阻止”）：请到地址栏左侧图标 → 网站设置 → 通知 → 允许后再试' : '没有获得通知权限；可改用提示音/语音提醒', 'error'); return; }
+      }
+    }
+    S.notify[key] = want; saveNotify();
+    if (key === 'desktop' && want) { try { new Notification('Bambu Deck 通知已开启', { body: '打印完成 / 异常 / 暂停时会在这里提醒' }); } catch (e) {} }
+    toast('通知设置已保存', 'success');
+    renderSettings(getPrinter());
+  }
+  let notifyAudio = null;
+  function notifyBeep(kind) {
+    try {
+      notifyAudio = notifyAudio || new (window.AudioContext || window.webkitAudioContext)();
+      const ac = notifyAudio; if (ac.state === 'suspended') ac.resume();
+      const notes = kind === 'success' ? [880, 1175] : kind === 'error' ? [440, 294] : [660];
+      notes.forEach(function (freq, i) {
+        const t0 = ac.currentTime + i * 0.16, o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 0.3);
+      });
+    } catch (e) {}
+  }
+  function notifySpeak(text) {
+    if (!S.notify.voice || !text || !('speechSynthesis' in window)) return;
+    try { const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; u.rate = 1.05; u.volume = 0.9; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch (e) {}
+  }
+  function eventNotify(kind, title, body) {
+    toast(title + (body ? ' · ' + body : ''), kind === 'error' ? 'error' : kind === 'success' ? 'success' : 'info');
+    if (S.notify.desktop && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(title, { body: body || '', tag: 'bambu-deck-' + kind }); } catch (e) {}
+    }
+    if (S.notify.sound) notifyBeep(kind);
+    if (S.notify.voice) notifySpeak(title);
+  }
+  function checkNotifyEvents(data) {
+    const printers = data.printers || [];
+    printers.forEach(function (p) {
+      const st = p.status || {}; const prev = S.notifyPrev[p.serial];
+      const cur = { state: String(st.state || ''), connected: !!p.connected, task: String(st.task || '') };
+      if (prev) {
+        if (prev.connected && !cur.connected) eventNotify('error', '打印机断连', p.name || p.serial);
+        else if (prev.state !== cur.state) {
+          if (cur.state === 'FINISHED') eventNotify('success', '打印完成', cur.task || p.name || '');
+          else if (cur.state === 'FAILED') eventNotify('error', '打印异常', cur.task || p.name || '');
+          else if (cur.state === 'PAUSED' && prev.state === 'RUNNING') eventNotify('info', '打印已暂停', cur.task || p.name || '');
+        }
+      }
+      S.notifyPrev[p.serial] = cur;
+    });
+  }
+
   /* ───────── render orchestrator & boot ───────── */
+  function updateDocumentTitle(p) {
+    let title = 'Bambu Deck · 局域网打印舱';
+    if (p && S.data) {
+      const s = p.status || {};
+      const name = p.name || p.serial || '';
+      if (!p.connected) title = '离线 · ' + name + ' — Bambu Deck';
+      else if (s.state === 'RUNNING') title = Math.round(Number(s.progress) || 0) + '% · ' + (s.task || name) + ' — Bambu Deck';
+      else if (s.state === 'PAUSED') title = '已暂停 · ' + (s.task || name) + ' — Bambu Deck';
+      else if (s.state === 'FINISHED') title = '打印完成 · ' + name + ' — Bambu Deck';
+      else if (s.state === 'FAILED') title = '打印异常 · ' + name + ' — Bambu Deck';
+      else title = name + ' — Bambu Deck';
+    }
+    if (document.title !== title) document.title = title;
+  }
+
   function renderAll() {
     if (!S.data) return;
     const app = S.data.app; setText('appVersion', app.version); setText('settingsVersion', app.version);
     show($('#demoRibbon'), !!app.demo);
     renderDevices();
     const p = getPrinter();
+    updateDocumentTitle(p);
     show($('#emptyState'), !p); show($('#overviewContent'), !!p);
     [$('#controlContent'), $('.live-layout'), $('.telemetry-stats'), $('.telemetry-grid')].forEach(function (el) { if (el) el.classList.toggle('hidden', !p); });
     if (!p) {

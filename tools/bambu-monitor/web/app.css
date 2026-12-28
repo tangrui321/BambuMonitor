@@ -1897,3 +1897,4 @@ html[data-theme="light"] .mh-empty small { color:#7e8e84; }
 /* v3.12 lean mode: canvas drawn by browser WebCodecs decoder (no bundled browser/FFmpeg) */
 #cameraNative { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #05080c; opacity: 0; transition: opacity .28s ease; z-index: 1; pointer-events: none; }
 .camera-stage[data-state="live"] #cameraNative.is-active { opacity: 1; }
+

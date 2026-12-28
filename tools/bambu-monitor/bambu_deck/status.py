@@ -143,6 +143,8 @@ def normalize_ams(p: dict) -> dict:
     if not isinstance(raw, dict):
         return {"units": [], "external_spool": None, "active": None, "loaded_count": 0, "slot_count": 0}
     tray_now = as_int(raw.get("tray_now"))
+    tray_tar = as_int(raw.get("tray_tar"))
+    ams_status = as_int(raw.get("ams_status"))
     exist_bits = _hex_or_int(raw.get("tray_exist_bits"))
     units = []
     active = None
@@ -233,8 +235,14 @@ def normalize_ams(p: dict) -> dict:
                     "remain": as_int(vt.get("remain"), -1), "name": str(vt.get("tray_id_name") or "")}
     loaded = sum(1 for unit in units for slot in unit["slots"] if slot["present"])
     total = sum(len(unit["slots"]) for unit in units)
+    changing = False
+    if tray_tar is not None and tray_now is not None and tray_tar >= 0 and tray_now >= 0 and tray_tar != tray_now:
+        changing = True
+    if ams_status is not None and ((ams_status >> 8) & 0x7F) == 1:
+        changing = True
     return {"units": units, "external_spool": external, "active": active,
-            "loaded_count": loaded, "slot_count": total, "tray_now": tray_now}
+            "loaded_count": loaded, "slot_count": total, "tray_now": tray_now,
+            "tray_tar": tray_tar, "ams_status": ams_status, "changing": changing}
 
 
 def normalize_status(raw: dict, cfg_model: str = "") -> dict:

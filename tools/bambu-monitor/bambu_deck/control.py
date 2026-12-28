@@ -15,6 +15,8 @@ from .status import H3C_CONTROLLABLE_FANS, LIVEVIEW_CAMERAS, SAFE_THERMAL_STATES
 SPEED_LABELS = {1: "静音", 2: "标准", 3: "运动", 4: "狂暴"}
 TEMP_LABELS = {"nozzle": "喷嘴", "bed": "热床", "chamber": "腔体"}
 FAN_LABELS = {"right_aux": "右侧辅助风扇", "left_aux": "左侧辅助风扇", "chamber": "腔体循环风扇"}
+PRINT_OPTION_LABELS = {"auto_recovery": "自动恢复", "auto_switch_filament": "AMS 自动续料", "air_print_detect": "空气打印检测"}
+CALIBRATION_LABELS = {"xcam_cali": "Xcam 校准", "bed_leveling": "热床调平", "vibration": "振动补偿", "motor_noise": "电机噪声", "nozzle_cali": "喷嘴校准", "bed_cali": "热床校准", "clumppos_cali": "夹爪位置"}
 
 
 class ControlError(ValueError):
@@ -165,6 +167,113 @@ def build_control(status: dict, params: dict, seq: int) -> tuple[list[dict], str
         payload = {"camera": {"sequence_id": sid, "command": "change_liveview_cam_idx",
                               "camera_id": target, "peer_name": "studio", "version": 1}}
         return [payload], "camera_switch", f"实况摄像头切换为{cam_label}"
+
+    # ── firmware 0.4.34 parity: extra whitelist commands (KSDIY bambu_studio_api.c) ──
+    if action == "skip_objects":
+        if state not in ("RUNNING", "PAUSED"):
+            raise ControlError("仅打印中或暂停时可跳过对象")
+        raw = params.get("objects", params.get("obj_list", params.get("part_ids")))
+        if not isinstance(raw, (list, tuple)) or not raw:
+            raise ControlError("objects 必须是非空整数数组（对象 part id）")
+        if len(raw) > 64:
+            raise ControlError("一次最多跳过 64 个对象")
+        ids = []
+        for v in raw:
+            iv = _number_int(v)
+            if iv < 0 or iv > 100000:
+                raise ControlError("对象编号无效")
+            ids.append(iv)
+        payload = {"print": {"sequence_id": sid, "command": "skip_objects", "obj_list": ids}}
+        return [payload], action, "跳过对象 " + ", ".join(str(i) for i in ids)
+
+    if action == "clean_print_error":
+        err = params.get("print_error", status.get("print_error", 0))
+        err = _number_int(err if err is not None else 0)
+        if err < 0:
+            raise ControlError("print_error 无效")
+        subtask = str(params.get("subtask_id") or "0")[:64]
+        payload = {"print": {"sequence_id": sid, "command": "clean_print_error", "subtask_id": subtask, "print_error": err}}
+        return [payload], action, f"清除打印报错（code {err}）"
+
+    if action == "stop_buzzer":
+        payload = {"print": {"sequence_id": sid, "command": "buzzer_ctrl", "mode": 0}}
+        return [payload], action, "停止蜂鸣"
+
+    if action == "close_air_filter":
+        payload = {"print": {"sequence_id": sid, "command": "close_air_filt"}}
+        return [payload], action, "关闭空气过滤"
+
+    if action == "refresh_nozzle":
+        payload = {"print": {"sequence_id": sid, "command": "refresh_nozzle"}}
+        return [payload], action, "刷新喷嘴信息"
+
+    if action in ("print_option", "options"):
+        payloads, labels = [], []
+        for key in ("auto_recovery", "auto_switch_filament", "air_print_detect"):
+            if key in params:
+                on = params.get(key)
+                if not isinstance(on, bool):
+                    raise ControlError(f"{key} 必须是布尔值")
+                body = {"sequence_id": sid, "command": "print_option", key: on}
+                if key == "auto_recovery":
+                    body["option"] = (1 << 0) if on else 0
+                payloads.append({"print": body})
+                labels.append(f"{PRINT_OPTION_LABELS[key]}{'开启' if on else '关闭'}")
+        if not payloads:
+            raise ControlError("print_option 需要 auto_recovery / auto_switch_filament / air_print_detect 之一")
+        return payloads, action, "；".join(labels)
+
+    if action == "calibration":
+        bit_map = (("xcam_cali", 1 << 0), ("bed_leveling", 1 << 1), ("vibration", 1 << 2),
+                   ("motor_noise", 1 << 3), ("nozzle_cali", 1 << 4), ("bed_cali", 1 << 5), ("clumppos_cali", 1 << 6))
+        opt, labels = 0, []
+        for key, bit in bit_map:
+            if params.get(key) is True:
+                opt |= bit
+                labels.append(CALIBRATION_LABELS[key])
+        if not opt:
+            raise ControlError("calibration 至少选择一项：vibration / bed_leveling / xcam_cali / motor_noise / nozzle_cali / bed_cali / clumppos_cali")
+        if state not in SAFE_THERMAL_STATES:
+            raise ControlError("仅空闲、完成或失败状态下可启动校准")
+        payload = {"print": {"sequence_id": sid, "command": "calibration", "option": opt}}
+        return [payload], action, "开始校准：" + "、".join(labels)
+
+    if action == "ams_reset":
+        if not caps.get("ams_feed"):
+            raise ControlError("当前机型未上报 AMS 供料机构")
+        payload = {"print": {"sequence_id": sid, "command": "ams_reset"}}
+        return [payload], action, "重置 AMS"
+
+    if action in ("ams_drying_stop", "ams_dry_stop"):
+        if not caps.get("ams_feed"):
+            raise ControlError("当前机型未上报 AMS 供料机构")
+        payload = {"print": {"sequence_id": sid, "command": "auto_stop_ams_dry"}}
+        return [payload], action, "停止 AMS 烘干"
+
+    if action in ("ams_refresh_rfid", "ams_get_rfid"):
+        if not caps.get("ams_feed"):
+            raise ControlError("当前机型未上报 AMS 供料机构")
+        slot = _number_int(params.get("slot", params.get("slot_id", 0)))
+        if not 0 <= slot <= 8:
+            raise ControlError("槽位需在 0–8")
+        ams_id = _number_int(params.get("ams_id", 32))
+        payload = {"print": {"sequence_id": sid, "command": "ams_get_rfid", "ams_id": ams_id, "slot_id": slot}}
+        return [payload], action, f"刷新 RFID（槽位 {slot + 1}）"
+
+    if action in ("camera_timelapse", "camera_record"):
+        on = params.get("enable", params.get("on"))
+        if not isinstance(on, bool):
+            raise ControlError("enable 必须是布尔值")
+        cmd = "ipcam_timelapse" if action == "camera_timelapse" else "ipcam_record_set"
+        payload = {"camera": {"sequence_id": sid, "command": cmd, "control": "enable" if on else "disable"}}
+        return [payload], action, ("开启" if on else "关闭") + ("延时摄影" if action == "camera_timelapse" else "摄像头录制")
+
+    if action == "camera_resolution":
+        res = str(params.get("resolution") or "").strip()
+        if not res or len(res) > 16 or not all(ch.isalnum() for ch in res):
+            raise ControlError("resolution 无效（如 1080p / 720p）")
+        payload = {"camera": {"sequence_id": sid, "command": "ipcam_resolution_set", "resolution": res}}
+        return [payload], action, f"摄像头分辨率设为 {res}"
 
     if action in ("home", "jog", "move", "extrude", "gcode", "gcode_line", "print_file", "delete_file"):
         raise ControlError("本版本已停用运动、归零、挤出、自由 G-code 与文件操作；AMS 请使用 ams_load / ams_unload")
