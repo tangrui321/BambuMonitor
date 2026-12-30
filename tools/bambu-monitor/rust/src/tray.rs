@@ -58,7 +58,7 @@ impl TrayHandle {
 extern "system" fn wndproc(hwnd: HWND, msg: UINT, wparam: WPARAM, lparam: LPARAM) -> isize {
     if msg == WM_USER_TRAY {
         let low = (lparam & 0xFFFF) as UINT;
-        if low == WM_LBUTTONUP || low == WM_LBUTTONDBLCLK {
+        if low == WM_LBUTTONUP {
             if let Some(state) = unsafe { state_from_hwnd(hwnd) } {
                 (state.on_open)();
             }

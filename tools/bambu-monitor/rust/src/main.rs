@@ -132,6 +132,70 @@ fn focus_window_for_pid(target_pid: u32) {
     }
 }
 
+#[cfg(windows)]
+fn focus_existing_browser_window() -> bool {
+    // Find the already-open monitor window (Edge/Chrome --app window) and bring it to front.
+    // Window class for Chromium top-level windows is Chrome_WidgetWin_1; the page title always
+    // contains "Bambu Deck" (default title or the dynamic "... — Bambu Deck" title).
+    use std::sync::atomic::{AtomicUsize, Ordering as O};
+    static FOUND: AtomicUsize = AtomicUsize::new(0);
+    extern "system" fn cb(hwnd: winapi::shared::windef::HWND, _lparam: winapi::shared::minwindef::LPARAM) -> winapi::shared::minwindef::BOOL {
+        unsafe {
+            if winapi::um::winuser::IsWindowVisible(hwnd) == 0 { return 1; }
+            let mut cls = [0u16; 64];
+            let n = winapi::um::winuser::GetClassNameW(hwnd, cls.as_mut_ptr(), 64);
+            let cname = String::from_utf16_lossy(&cls[..(n.max(0) as usize)]);
+            if cname != "Chrome_WidgetWin_1" { return 1; }
+            let mut tbuf = [0u16; 256];
+            let tn = winapi::um::winuser::GetWindowTextW(hwnd, tbuf.as_mut_ptr(), 256);
+            let title = String::from_utf16_lossy(&tbuf[..(tn.max(0) as usize)]);
+            if title.contains("Bambu Deck") {
+                FOUND.store(hwnd as usize, O::SeqCst);
+                return 0;
+            }
+        }
+        1
+    }
+    let h = unsafe {
+        FOUND.store(0, O::SeqCst);
+        winapi::um::winuser::EnumWindows(Some(cb), 0);
+        FOUND.load(O::SeqCst)
+    };
+    if h == 0 { return false; }
+    unsafe {
+        let hwnd = h as winapi::shared::windef::HWND;
+        if winapi::um::winuser::IsIconic(hwnd) != 0 {
+            winapi::um::winuser::ShowWindow(hwnd, winapi::um::winuser::SW_RESTORE);
+        } else {
+            winapi::um::winuser::ShowWindow(hwnd, winapi::um::winuser::SW_SHOW);
+        }
+        winapi::um::winuser::SetForegroundWindow(hwnd);
+    }
+    true
+}
+
+#[cfg(windows)]
+fn open_or_focus_window(url: &str) {
+    // Tray click: focus the existing monitor window if there is one; only launch when none exists.
+    // Single-flight guard: a double-click emits several tray events in a row — they must not spawn
+    // multiple windows while the first one is still starting.
+    if focus_existing_browser_window() { return; }
+    static OPENING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if OPENING.swap(true, Ordering::SeqCst) { return; }
+    let u = url.to_string();
+    std::thread::spawn(move || {
+        launch_window(&u);
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            if focus_existing_browser_window() { break; }
+        }
+        OPENING.store(false, Ordering::SeqCst);
+    });
+}
+
+#[cfg(not(windows))]
+fn open_or_focus_window(url: &str) { launch_window(url); }
+
 fn parse_args() -> Args {
     let mut a = Args {
         host: std::env::var("BAMBU_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
@@ -285,7 +349,7 @@ async fn main() {
     let icon = write_icon();
     if cfg!(windows) && !a.no_tray {
         let st = state.clone(); let u = url.clone();
-        let on_open = Arc::new(move || { let u = u.clone(); std::thread::spawn(move || launch_window(&u)); });
+        let on_open = Arc::new(move || { let u = u.clone(); std::thread::spawn(move || open_or_focus_window(&u)); });
         let on_exit = Arc::new(move || { let st = st.clone(); tokio::spawn(async move { let _ = st.shutdown_tx.lock().await.take().and_then(|tx| tx.send(()).ok()); }); });
         let _ = tray::start_tray(icon.to_str().unwrap_or(""), on_open, on_exit);
     }
